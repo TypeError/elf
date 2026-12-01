@@ -164,7 +164,7 @@ def submit_answer(
     # result. Guess-cache writes use their own shorter-lived lock.
     submission_lock = cache_file.with_name(f"{cache_file.name}.submission")
     try:
-        with cache_file_lock(submission_lock, timeout=30.0, stale_after=60.0):
+        with cache_file_lock(submission_lock, timeout=30.0):
             if cache_file.exists():
                 cached = check_cached_guesses(
                     year=year,
@@ -333,7 +333,7 @@ def write_guess_cache(
     }
 
     try:
-        with cache_file_lock(cache_file, timeout=10.0, stale_after=30.0):
+        with cache_file_lock(cache_file, timeout=10.0):
             existing = cache_file.read_text(encoding="utf-8") if cache_file.exists() else ""
             atomic_write_text(cache_file, _updated_guess_cache(existing, row))
     except Exception as exc:
