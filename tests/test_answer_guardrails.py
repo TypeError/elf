@@ -124,7 +124,8 @@ def test_writing_refuses_to_overwrite_malformed_guess_cache(monkeypatch, tmp_pat
     assert cache_file.read_text(encoding="utf-8") == original
 
 
-def test_check_cached_guesses_short_circuits_completed(monkeypatch, tmp_path):
+@pytest.mark.parametrize("answer", [123, 999])
+def test_check_cached_guesses_ignores_ambiguous_legacy_completion(monkeypatch, tmp_path, answer):
     monkeypatch.setenv("ELF_CACHE_DIR", str(tmp_path / "cache"))
     cache_file = get_cache_guess_file(2025, 2)
 
@@ -133,7 +134,7 @@ def test_check_cached_guesses_short_circuits_completed(monkeypatch, tmp_path):
         [
             (
                 datetime.now(UTC).isoformat(),
-                "1",
+                "2",
                 "123",
                 "COMPLETED",
             ),
@@ -143,12 +144,12 @@ def test_check_cached_guesses_short_circuits_completed(monkeypatch, tmp_path):
     result = check_cached_guesses(
         year=2025,
         day=2,
-        level=1,
-        answer="999",
-        numeric_answer=999,
+        level=2,
+        answer=answer,
+        numeric_answer=answer,
     )
 
-    assert result.status == SubmissionStatus.COMPLETED
+    assert result.status is SubmissionStatus.UNKNOWN
 
 
 def test_check_cached_guesses_infers_bounds(monkeypatch, tmp_path):

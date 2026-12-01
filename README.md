@@ -1,10 +1,8 @@
 # elf: Advent of Code helper for Python
 
-<p align="center">
-  <img src="https://snally.com/assets/elf-logo.png" width="200" alt="elf logo">
-</p>
-
 A fast, modern Advent of Code CLI with caching, guardrails, leaderboards, and a lightweight Python API.
+
+Read the [Elf documentation](https://typeerror.com/elf/) for the getting-started guide, CLI workflows, and Python API reference.
 
 Works on macOS, Linux, and Windows. Most networked commands require an AoC session cookie (`AOC_SESSION`).
 
@@ -123,7 +121,7 @@ If this variable is not set or does not look like an email address, elf falls ba
 Your User-Agent header will look like `elf/<version> (you@example.com)`.
 This helps Eric identify the person sending the traffic while still including the library name.
 
-If the warning fires, elf instead sends `elf/<version> (+https://github.com/snally-dev/elf)` so AoC still sees a recognizable identifier even without your email.
+If the warning fires, elf instead sends `elf/<version> (+https://github.com/typeerror/elf)` so AoC still sees a recognizable identifier even without your email.
 
 ## Quick Start
 
@@ -214,6 +212,7 @@ Behaviors:
 - Year and day are required to avoid accidental submissions.
 - Detects locked puzzles (future days or future years) and shows unlock timestamp.
 - Identifies too high / too low / duplicate guesses from local cache
+- Keeps wrong-level replies out of the guess cache so you can retry after the part unlocks
 - Honors and persists AoC's exact cooldown deadline; falls back to 60 seconds if the response format is unfamiliar
 - Never sleeps or automatically retries a submission—you remain in control of every POST
 - Writes to guess cache automatically (per part)
@@ -300,6 +299,7 @@ Prints stars for each day.
 ### `elf open`
 
 Opens puzzle pages in your browser.
+If the browser cannot launch, elf prints the URL to stderr and exits with code `1`.
 
 ```sh
 Usage: elf open [YEAR] [DAY]
@@ -346,7 +346,7 @@ do not fail the command; cache-access errors return exit code `1`.
 - Guess history stored under: `<cache>/accounts/<fingerprint>/<year>/<day>/guesses.csv`
 - Private leaderboard JSON is scoped by event, board ID, and account/view-key fingerprint and cached for at least 15 minutes
 - New cache files use private permissions where supported and are replaced atomically to avoid partial files after interruption
-- Cross-process lock files prevent concurrent leaderboard refreshes and lost guess-history writes; abandoned locks expire safely
+- Operating-system locks serialize leaderboard refreshes and guess-history writes. A process exit releases its locks automatically. Finish any running elf 1.2.0 commands before using 1.2.1 against the same cache.
 - Duplicate/high/low guesses are short‑circuited locally when possible
 - Cooldown responses retain AoC's server-provided retry deadline; historical entries without one use a 60-second fallback
 - Guardrails rely on your local guess history only (new machines/cleared cache = fresh)
@@ -393,22 +393,22 @@ print(status)
 
 ### Interactive Puzzle Template
 
-Create a solution file from elf's [interactive template](https://github.com/snally-dev/elf/blob/main/elf/templates/day_template.py):
+Create a solution file from elf's [interactive template](https://github.com/typeerror/elf/blob/main/elf/templates/day_template.py):
 
 ```sh
 elf new 2025 1
 elf new 2025 2 --output solutions/2025/day02.py
 ```
 
-By default this creates `YEAR/dayDD.py`; parent directories are created as needed, and elf refuses to overwrite an existing path. Configure `AOC_SESSION` as described above, open the generated file in Positron, VS Code, Spyder, or another Python editor, and run the `# %%` cells from top to bottom. The first input cell retrieves the puzzle input through elf's private, account-scoped cache instead of writing input into your project tree. `raw`, `lines`, `data`, `part1_answer`, and `part2_answer` remain at module scope so they appear in the active session's Variables pane and can be inspected between runs.
+By default, Elf creates `YEAR/dayDD.py`, creating parent directories as needed. It refuses to overwrite existing files.
 
-The same file works as a normal script:
+We recommend [Positron](https://positron.posit.co/download.html) for working through puzzles interactively. Open your puzzle project, select the Python interpreter where you installed elf, and run individual `# %%` cells. Use the Variables pane to inspect `raw`, `lines`, `data`, and your answers as you work.
 
-```sh
-python 2025/day01.py
-```
+Set `PART` to `1` or `2` in **Setup**. To try an example, paste it into `sample` in **Load Input** and set `USE_SAMPLE = True`. Run **Setup** through the selected part.
 
-Running it in a separate terminal process does not populate an IDE's existing interactive session because the Variables pane reflects only its active Python process. Answer submission is intentionally commented out in the final cell; run a submission line manually only after checking the corresponding answer.
+For a real submission, set `USE_SAMPLE = False`, rerun **Setup** through the selected part, and inspect the answer. Set `SUBMIT = True` in the console, then run **Submit**. The file also runs with `python 2025/day01.py` and defaults to submission off.
+
+If your Advent of Code session changes, rerun from **Load Input** through the selected part before submitting. The template checks that the session used to load the input matches the session used to submit the answer. Each submission requires a fresh opt-in.
 
 ### Puzzle Helpers
 
@@ -528,7 +528,26 @@ Alternatively, you can still run:
 python -m pytest
 ```
 
-Running `python -m pytest` directly requires `pytest` to be installed in your environment. Install it via `pip install pytest>=9.0.1` (or use `uv sync --group dev` and `uv run pytest`) before running the command outside of `uv`.
+Running `python -m pytest` directly requires `pytest` to be installed in your environment. Install it via `pip install "pytest>=9.0.1"` (or use `uv sync --group dev` and `uv run pytest`) before running the command outside of `uv`.
+
+### Build the documentation
+
+Install [Quarto](https://quarto.org/docs/get-started/), then run these commands from the repository root.
+
+```sh
+uv sync --locked --group docs
+uv run --locked --group docs great-docs lint
+uv run --locked --group docs great-docs build
+uv run --locked --group docs great-docs preview
+```
+
+Edit the guides in `user_guide/` and the API reference in the public Python docstrings. The rendered site is written to `great-docs/_site/`.
+
+### Hosting and releases
+
+The docs workflow deploys to GitHub Pages from `typeerror/elf`. To serve it at `https://typeerror.com/elf/`, configure `typeerror.com` on the account’s Pages site. In the `elf` repository’s Pages settings, select **GitHub Actions** as the source and leave the project-level custom domain blank so the project inherits the account domain. [GitHub Pages custom domains](https://docs.github.com/en/pages/configuring-a-custom-domain-for-your-github-pages-site/about-custom-domains-and-github-pages)
+
+The release workflow uses PyPI Trusted Publishing. Configure the `elf` project on PyPI with owner `typeerror`, repository `elf`, workflow `publish.yml`, and environment `pypi`. [PyPI Trusted Publishing setup](https://docs.pypi.org/trusted-publishers/adding-a-publisher/)
 
 ## Special Thanks
 

@@ -76,7 +76,6 @@ class AocMessageType(Enum):
     TOO_HIGH = auto()
     TOO_LOW = auto()
     RECENT_SUBMISSION = auto()
-    ALREADY_COMPLETED = auto()
     INCORRECT = auto()
     WRONG_LEVEL = auto()
     UNEXPECTED = auto()
@@ -86,13 +85,15 @@ def classify_message(content: str) -> AocMessageType:
     if not content:
         return AocMessageType.EMPTY
 
+    # Specific outcomes take precedence when an article also contains the
+    # generic incorrect-answer or wrong-level text.
     checks: list[tuple[str, AocMessageType]] = [
         ("That's the right answer", AocMessageType.CORRECT),
         ("too high", AocMessageType.TOO_HIGH),
         ("too low", AocMessageType.TOO_LOW),
         ("You gave an answer too recently", AocMessageType.RECENT_SUBMISSION),
-        ("Did you already complete it", AocMessageType.ALREADY_COMPLETED),
         ("You don't seem to be solving the right level", AocMessageType.WRONG_LEVEL),
+        ("Did you already complete it", AocMessageType.WRONG_LEVEL),
         ("That's not the right answer", AocMessageType.INCORRECT),
     ]
 
@@ -163,7 +164,7 @@ def submit_answer(
     # result. Guess-cache writes use their own shorter-lived lock.
     submission_lock = cache_file.with_name(f"{cache_file.name}.submission")
     try:
-        with cache_file_lock(submission_lock, timeout=30.0, stale_after=60.0):
+        with cache_file_lock(submission_lock, timeout=30.0):
             if cache_file.exists():
                 cached = check_cached_guesses(
                     year=year,
@@ -198,7 +199,7 @@ def submit_to_aoc(
     answer: int | str,
     session_token: str,
 ) -> SubmissionResult:
-    # --- Network layer --------------------------------------------------------
+    """Submit once, interpret the response, and record the outcome."""
 
     try:
         with AOCClient(session_token=session_token) as client:
@@ -210,8 +211,6 @@ def submit_to_aoc(
 
     except httpx.RequestError as exc:
         raise SubmissionError(f"Network error while connecting to Advent of Code: {exc}") from exc
-
-    # --- HTTP status handling -------------------------------------------------
 
     if response.status_code == 404:
         if "unlocks it for you" in response.text:
@@ -241,12 +240,11 @@ def submit_to_aoc(
             "Update AOC_SESSION with a valid 'session' cookie from your browser."
         )
 
-    # Extract <article> content
+    # The outcome appears in the article, apart from page navigation.
     parser = AocResponseParser()
     parser.feed(response.text)
     content = parser.text()
 
-    # Determine result type
     message_type = classify_message(content)
     retry_at: datetime | None = None
     match message_type:
@@ -266,12 +264,16 @@ def submit_to_aoc(
             status = SubmissionStatus.WAIT
             retry_at = _parse_wait_retry_at(content) or datetime.now(UTC) + WAIT_CACHE_TTL
             message = _wait_message(retry_at, cached=False)
-        case AocMessageType.ALREADY_COMPLETED:
-            message = get_already_completed_message()
-            status = SubmissionStatus.COMPLETED
         case AocMessageType.WRONG_LEVEL:
-            message = get_wrong_level_message()
-            status = SubmissionStatus.INCORRECT
+            # AoC has not judged this answer. The same guess may be valid
+            # once its part is available.
+            return SubmissionResult(
+                guess=answer,
+                result=SubmissionStatus.INCORRECT,
+                message=get_wrong_level_message(),
+                is_correct=False,
+                is_cached=False,
+            )
         case AocMessageType.INCORRECT:
             message = get_incorrect_answer_message(answer)
             status = SubmissionStatus.INCORRECT
@@ -317,6 +319,7 @@ def write_guess_cache(
     session_token: str | None = None,
     retry_at: datetime | None = None,
 ) -> None:
+    """Record a guess without exposing a partially rewritten CSV to readers."""
     cache_file = get_cache_guess_file(year, day, session_token)
 
     timestamp = datetime.now(UTC).isoformat()
@@ -330,7 +333,7 @@ def write_guess_cache(
     }
 
     try:
-        with cache_file_lock(cache_file, timeout=10.0, stale_after=30.0):
+        with cache_file_lock(cache_file, timeout=10.0):
             existing = cache_file.read_text(encoding="utf-8") if cache_file.exists() else ""
             atomic_write_text(cache_file, _updated_guess_cache(existing, row))
     except Exception as exc:
@@ -345,6 +348,12 @@ def check_cached_guesses(
     numeric_answer: int | None,
     session_token: str | None = None,
 ) -> CachedGuessCheck:
+    """Resolve the strongest locally known outcome for a guess in one part.
+
+    Completion takes precedence over active cooldown, duplicate, and numeric
+    bounds checks. An exact match for a previously correct answer retains
+    its correct status. UNKNOWN leaves the submission decision to the caller.
+    """
     guesses = read_guesses(year, day, session_token=session_token)
     now = datetime.now(UTC)
 
@@ -356,6 +365,10 @@ def check_cached_guesses(
 
     for g in guesses:
         if g.part != level:
+            continue
+        # Older versions recorded ambiguous wrong-level replies as COMPLETED.
+        # Only a cached correct answer establishes that the part is solved.
+        if g.status is SubmissionStatus.COMPLETED:
             continue
 
         # A later response supersedes an earlier local cooldown entry.
@@ -374,9 +387,7 @@ def check_cached_guesses(
             duplicate_guess = g
 
         match g:
-            # A correct answer proves the part is complete just as surely as a
-            # later "already completed" response.
-            case Guess(status=SubmissionStatus.CORRECT | SubmissionStatus.COMPLETED):
+            case Guess(status=SubmissionStatus.CORRECT):
                 completed_guess = g
 
             # Bounds checking (int only)
@@ -435,7 +446,7 @@ def check_cached_guesses(
             message=get_cached_duplicate_message(answer, duplicate_guess),
         )
 
-    # Infer bounds
+    # A rejected boundary also rules out guesses farther from the answer.
     if numeric_answer is not None:
         match (highest_low, lowest_high):
             case (h_low, _) if (
@@ -459,7 +470,6 @@ def check_cached_guesses(
                     message=get_cached_high_message(answer, l_high),
                 )
 
-    # No bounds found
     return CachedGuessCheck(
         guess=answer,
         previous_guess=None,
@@ -512,6 +522,7 @@ def _parse_wait_retry_at(content: str, *, now: datetime | None = None) -> dateti
 
 
 def _retry_at(guess: Guess) -> datetime:
+    """Recover the retry deadline for current and legacy guess logs."""
     if guess.retry_at is not None:
         return (
             guess.retry_at

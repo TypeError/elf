@@ -1,12 +1,19 @@
+import errno
 import hashlib
 import os
 import platform
-import secrets
+import sys
 import tempfile
 import time
 from collections.abc import Iterator
 from contextlib import contextmanager, suppress
 from pathlib import Path
+
+if sys.platform == "win32":
+    import msvcrt
+else:
+    import fcntl
+
 
 _PRIVATE_DIR_MODE = 0o700
 _PRIVATE_FILE_MODE = 0o600
@@ -40,6 +47,7 @@ def get_cache_dir() -> Path:
 
 def _credential_fingerprint(kind: str, credential: str) -> str:
     """Return a stable cache identifier without exposing a credential."""
+    # Separate session cookies from view keys even when their text matches.
     value = f"elf-cache-v2\0{kind}\0{credential}".encode()
     return hashlib.sha256(value).hexdigest()[:24]
 
@@ -96,6 +104,8 @@ def migrate_legacy_cache_file(legacy_file: Path, scoped_file: Path) -> bool:
     except ValueError:
         claim = scoped_file.as_posix()
 
+    # Record ownership before copying so the same account can finish an
+    # interrupted migration while another account cannot claim the file.
     try:
         _ensure_private_directory(marker_file.parent)
         marker_descriptor = os.open(
@@ -130,6 +140,7 @@ def atomic_write_bytes(path: Path, content: bytes) -> None:
     """Atomically replace a cache file, avoiding partial writes on interruption."""
     _ensure_private_directory(path.parent)
 
+    # Use the same directory so the final replacement stays on one filesystem.
     file_descriptor, temporary_name = tempfile.mkstemp(
         dir=path.parent,
         prefix=f".{path.name}.",
@@ -155,68 +166,35 @@ def cache_file_lock(
     cache_file: Path,
     *,
     timeout: float = 30.0,
-    stale_after: float = 120.0,
     poll_interval: float = 0.05,
 ) -> Iterator[None]:
-    """Hold a cross-process lease while reading and replacing a cache file."""
-    lock_file = cache_file.with_name(f".{cache_file.name}.lock")
+    """Hold an OS lock that is released when its descriptor closes."""
+    # Keep one stable file for all waiters. Use a distinct suffix so older
+    # versions cannot unlink it during legacy lease cleanup.
+    lock_file = cache_file.with_name(f".{cache_file.name}.os-lock")
     _ensure_private_directory(lock_file.parent)
     deadline = time.monotonic() + timeout
-    token = secrets.token_hex(16)
-    lock_identity: tuple[int, int] | None = None
-
-    while lock_identity is None:
-        try:
-            descriptor = os.open(
-                lock_file,
-                os.O_WRONLY | os.O_CREAT | os.O_EXCL,
-                _PRIVATE_FILE_MODE,
-            )
-        except FileExistsError:
-            if _remove_stale_lock(lock_file, stale_after):
-                continue
-            if time.monotonic() >= deadline:
-                raise CacheLockTimeoutError(
-                    f"Timed out waiting for cache lock {lock_file}."
-                ) from None
-            time.sleep(poll_interval)
-            continue
-
-        try:
-            lock_stat = os.fstat(descriptor)
-            lock_identity = (lock_stat.st_dev, lock_stat.st_ino)
-            with os.fdopen(descriptor, "w", encoding="utf-8") as lock:
-                lock.write(f"{token} {os.getpid()} {time.time()}\n")
-                lock.flush()
-                os.fsync(lock.fileno())
-        except BaseException:
-            with suppress(OSError):
-                os.close(descriptor)
-            lock_file.unlink(missing_ok=True)
-            raise
-
+    descriptor = os.open(lock_file, os.O_RDWR | os.O_CREAT, _PRIVATE_FILE_MODE)
     try:
+        while True:
+            try:
+                if sys.platform == "win32":
+                    msvcrt.locking(descriptor, msvcrt.LK_NBLCK, 1)
+                else:
+                    fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except OSError as exc:
+                if exc.errno not in (errno.EACCES, errno.EAGAIN):
+                    raise
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise CacheLockTimeoutError(
+                        f"Timed out waiting for cache lock {lock_file}."
+                    ) from exc
+                time.sleep(min(poll_interval, remaining))
         yield
     finally:
-        try:
-            current_stat = lock_file.stat()
-            current_identity = (current_stat.st_dev, current_stat.st_ino)
-            if current_identity == lock_identity:
-                lock_file.unlink(missing_ok=True)
-        except OSError:
-            pass
-
-
-def _remove_stale_lock(lock_file: Path, stale_after: float) -> bool:
-    try:
-        if time.time() - lock_file.stat().st_mtime <= stale_after:
-            return False
-        lock_file.unlink()
-        return True
-    except FileNotFoundError:
-        return True
-    except OSError:
-        return False
+        os.close(descriptor)
 
 
 def _make_private(path: Path, mode: int) -> None:

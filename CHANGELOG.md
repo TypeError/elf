@@ -2,6 +2,21 @@
 
 Notable user-facing changes to elf are documented here.
 
+## 1.2.1
+
+### Fixed
+
+- A wrong-level reply no longer blocks a valid Part 2 retry. Elf ignores ambiguous completion entries from older guess caches.
+- Newly generated puzzle files require a fresh opt-in for each submission and a recomputed answer after an Advent of Code session change.
+- Cache locks now use operating-system locking to prevent a waiting process from deleting another process’s lock.
+- `elf open` reports browser launch failures and prints the URL for manual use.
+
+### Changed
+
+- Streamlined the interactive puzzle template and documented the Positron workflow.
+- Expanded the getting-started guide, CLI workflows, and Python API reference at [typeerror.com/elf](https://typeerror.com/elf/). The repository moves to [typeerror/elf](https://github.com/typeerror/elf).
+- Refreshed locked dependencies and updated the Quarto version used by docs CI.
+
 ## 1.2.0 — 2026-11-15
 
 ### Added

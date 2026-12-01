@@ -25,7 +25,7 @@ def get_input(year: int, day: int, session: str | None) -> str:
     Args:
         year: The year of the Advent of Code challenge.
         day: The day of the Advent of Code challenge.
-        session: Your Advent of Code session token, or None to signal missing.
+        session: An Advent of Code session token. None uses AOC_SESSION.
 
     Returns:
         The puzzle input for the specified day. Uses the cache if available.
@@ -34,6 +34,7 @@ def get_input(year: int, day: int, session: str | None) -> str:
         MissingSessionTokenError: If no session token was provided.
         InputFetchError: If there is an issue fetching the puzzle input.
         ValueError: If the year/day are out of range.
+        PuzzleLockedError: If Advent of Code has yet to unlock the puzzle.
     """
     validate_event_day(year, day)
 
@@ -61,8 +62,6 @@ def get_input(year: int, day: int, session: str | None) -> str:
                 unlock_time=status.unlock_time,
             )
 
-    # --- Network layer --------------------------------------------------------
-
     try:
         with AOCClient(session_token=session_token) as client:
             response = client.fetch_input(year, day)
@@ -75,7 +74,6 @@ def get_input(year: int, day: int, session: str | None) -> str:
     except httpx.RequestError as exc:
         raise InputFetchError(f"Network error while connecting to Advent of Code: {exc}") from exc
 
-    # --- HTTP status handling -------------------------------------------------
     handle_http_errors(
         response,
         exc_cls=InputFetchError,

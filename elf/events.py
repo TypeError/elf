@@ -33,7 +33,10 @@ def default_event_year(now: datetime | None = None) -> int:
 
 
 def default_event_day(year: int | None = None, now: datetime | None = None) -> int:
-    """Return a useful default day for the selected event."""
+    """Select the final day for past events or the latest day in December.
+
+    Events later than the current AoC date default to Day 1.
+    """
     current = now.astimezone(AOC_TZ) if now else datetime.now(tz=AOC_TZ)
     selected_year = default_event_year(current) if year is None else year
     last_day = event_day_count(selected_year)

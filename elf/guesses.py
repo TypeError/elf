@@ -12,6 +12,7 @@ from .utils import read_guesses
 
 
 def get_guesses(year: int, day: int, session: str | None = None) -> Group:
+    """Render local guess history for both parts without contacting AoC."""
     cache_file = _resolve_guess_file(year, day, session)
     if not cache_file.exists():
         raise ElfError(
@@ -44,17 +45,15 @@ def _resolve_guess_file(year: int, day: int, session: str | None) -> Path:
 
 
 def render_guess_tables(guesses: list[Guess]) -> Group:
-    # normalize datetimes
+    """Group guesses by part and display each part in chronological order."""
     guesses = sorted(guesses, key=lambda g: _ensure_aware(g.timestamp))
 
-    # split
     part1 = [g for g in guesses if g.part == 1]
     part2 = [g for g in guesses if g.part == 2]
 
     table1 = _render_single_table(part1, title="Guess History – Part 1")
     table2 = _render_single_table(part2, title="Guess History – Part 2")
 
-    # Rich will print these back-to-back in order
     return Group(table1, table2)
 
 

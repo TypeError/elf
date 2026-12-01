@@ -9,22 +9,36 @@ R = TypeVar("R")
 
 
 def parse_input(input_str: str) -> list[str]:
-    """Split the raw input into lines without trimming whitespace or blank rows."""
+    r"""Split text at line boundaries, retaining whitespace within each line.
+
+    Internal blank lines become empty strings. A terminal newline does not
+    add an extra entry.
+
+    Examples
+    --------
+    >>> parse_input("a\n\n b\n")
+    ['a', '', ' b']
+    """
     return input_str.splitlines()
 
 
 def timer(
     enabled: bool = True, logger: Callable[[str], None] | None = None
 ) -> Callable[[Callable[P, R]], Callable[P, R]]:
-    """Decorator to measure the execution time of functions.
+    """Create a decorator that reports elapsed time on successful calls.
 
-    Args:
-        enabled (bool): Whether to enable timing.
-        logger (Optional[Callable[[str], None]]): A logging function to output the timing message.
-            If `None`, the message will be printed to the console.
+    Parameters
+    ----------
+    enabled
+        Whether to measure and report elapsed time.
+    logger
+        Callable that receives the timing message. By default, print it to
+        standard output.
 
-    Returns:
-        Callable[[Callable[..., Any]], Callable[..., Any]]: The decorator that wraps the function.
+    Returns
+    -------
+    callable
+        A decorator that preserves the wrapped function's arguments and result.
     """
 
     def decorator(func: Callable[P, R]) -> Callable[P, R]:
@@ -51,7 +65,25 @@ def timer(
 
 
 def read_input(path: Path) -> str:
-    """Read input from a file and return its contents."""
+    """Read a UTF-8 input file and strip leading and trailing whitespace.
+
+    Parameters
+    ----------
+    path
+        Path to the input file.
+
+    Returns
+    -------
+    str
+        File text with surrounding whitespace removed.
+
+    Raises
+    ------
+    FileNotFoundError
+        If the path does not point to a file.
+    UnicodeDecodeError
+        If the file is not valid UTF-8.
+    """
     if not path.is_file():
         raise FileNotFoundError(f"Input file not found: {path}. Please add the missing file.")
 

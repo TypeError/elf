@@ -61,6 +61,7 @@ RequiredYearArg = Annotated[
         min=2015,
     ),
 ]
+# Typer accepts the largest historical range. The puzzle logic checks each event.
 DayArg = Annotated[
     int,
     typer.Argument(
@@ -132,6 +133,8 @@ OutputPathOpt = Annotated[
 
 
 def handle_cli_errors(func):
+    """Report command errors on stderr and preserve explicit CLI exit codes."""
+
     @wraps(func)
     def wrapper(*args, **kwargs):
         try:
@@ -196,7 +199,7 @@ def input_cmd(
     session: SessionOpt = None,
 ) -> None:
     """
-    Fetch the input for a given year and day.
+    Fetch puzzle input from your account cache or Advent of Code.
     """
     input_data = get_input(year, day or default_event_day(year), session)
     typer.echo(input_data, nl=False)
@@ -212,7 +215,9 @@ def answer_cmd(
     session: SessionOpt = None,
 ) -> None:
     """
-    Submit an answer for a given year, day, and part.
+    Submit an answer after checking local guess history.
+
+    Exits with 0 for correct or completed, 2 for cooldown, or 1 for failure.
     """
 
     submit_result = submit_answer(
@@ -247,7 +252,7 @@ def leaderboard_cmd(
     output_format: LeaderboardFormatOpt = OutputFormat.TABLE,
 ) -> None:
     """
-    Fetch and display a private leaderboard for a given year.
+    Show or export a private leaderboard using a session cookie or view key.
     """
     leaderboard_data = get_leaderboard(
         year=year,
@@ -268,7 +273,7 @@ def guesses_cmd(
     session: SessionOpt = None,
 ) -> None:
     """
-    Display cached guesses for a given year and day.
+    Display cached guesses for both parts without contacting Advent of Code.
     """
     guesses_data = get_guesses(year, day or default_event_day(year), session)
     console.print(guesses_data)

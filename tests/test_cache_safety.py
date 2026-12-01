@@ -1,6 +1,7 @@
 import os
+import subprocess
+import sys
 from concurrent.futures import ThreadPoolExecutor
-from datetime import timedelta
 
 import pytest
 
@@ -63,25 +64,38 @@ def test_atomic_cache_writes_replace_content_and_use_private_mode(monkeypatch, t
         assert path.stat().st_mode & 0o777 == 0o600
 
 
-def test_cache_lock_times_out_and_reclaims_stale_leases(monkeypatch, tmp_path):
+def test_cache_lock_times_out_and_can_be_reacquired(monkeypatch, tmp_path):
     monkeypatch.setenv("ELF_CACHE_DIR", str(tmp_path / "cache"))
     path = get_cache_input_file(2024, 4, "account")
 
     with (
         cache_file_lock(path),
         pytest.raises(CacheLockTimeoutError),
-        cache_file_lock(path, timeout=0.01, stale_after=60),
+        cache_file_lock(path, timeout=0.01),
     ):
         pass
 
-    lock_file = path.with_name(f".{path.name}.lock")
-    lock_file.write_text("abandoned", encoding="utf-8")
-    stale_time = lock_file.stat().st_mtime - timedelta(minutes=5).total_seconds()
-    os.utime(lock_file, (stale_time, stale_time))
+    with cache_file_lock(path, timeout=0):
+        pass
 
-    with cache_file_lock(path, timeout=0.1, stale_after=1):
-        assert lock_file.exists()
-    assert not lock_file.exists()
+
+def test_cache_lock_is_released_when_owner_process_exits(monkeypatch, tmp_path):
+    monkeypatch.setenv("ELF_CACHE_DIR", str(tmp_path))
+    path = tmp_path / "input.txt"
+    subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "import os, sys; from pathlib import Path; from elf.cache import cache_file_lock\n"
+            "with cache_file_lock(Path(sys.argv[1])): os._exit(0)",
+            str(path),
+        ],
+        check=True,
+        timeout=10,
+    )
+
+    with cache_file_lock(path, timeout=0):
+        pass
 
 
 def test_concurrent_guess_writes_do_not_lose_rows(monkeypatch, tmp_path):

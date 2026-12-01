@@ -20,6 +20,11 @@ def read_guesses(
     *,
     cache_file: Path | None = None,
 ) -> list[Guess]:
+    """Load guess history in timestamp order, skipping malformed rows.
+
+    Old rows may omit the retry deadline or use naïve timestamps. Naïve
+    timestamps are interpreted as UTC.
+    """
     cache_file = cache_file or get_cache_guess_file(year, day, session_token)
     if not cache_file.exists():
         return []
@@ -46,6 +51,7 @@ def read_guesses(
                     timestamp_raw = row.get("timestamp", "") or ""
                     timestamp = _parse_cache_datetime(timestamp_raw)
                     if timestamp is None:
+                        # Keep the guess usable for duplicate and bounds checks.
                         timestamp = datetime.fromtimestamp(0, UTC)
 
                     retry_at_raw = row.get("retry_at", "") or ""
@@ -108,10 +114,8 @@ def get_unlock_status(year: int, day: int) -> UnlockStatus:
     """
     validate_event_day(year, day)
 
-    # Current time in AoC timezone
     now = datetime.now(tz=AOC_TZ)
 
-    # Official unlock moment for this puzzle (AoC uses December only)
     unlock_time = datetime(year=year, month=12, day=day, tzinfo=AOC_TZ)
 
     return UnlockStatus(

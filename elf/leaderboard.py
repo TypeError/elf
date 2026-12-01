@@ -50,7 +50,6 @@ def get_leaderboard(
     if board_id <= 0:
         raise ValueError("Board ID must be a positive integer.")
 
-    # Resolve session token from explicit arg or environment for consistency with other APIs.
     session_token = (
         resolve_session(session) if view_key is None else session or os.getenv("AOC_SESSION")
     )
@@ -67,7 +66,8 @@ def get_leaderboard(
 
     if payload is None:
         try:
-            with cache_file_lock(cache_file, timeout=60.0, stale_after=120.0):
+            with cache_file_lock(cache_file, timeout=60.0):
+                # Another process may have refreshed the cache while we waited.
                 payload = _read_fresh_cache(cache_file)
                 if payload is None:
                     payload = _fetch_leaderboard_payload(
@@ -98,6 +98,7 @@ def get_leaderboard(
         case OutputFormat.MODEL:
             return leaderboard
         case OutputFormat.JSON:
+            # Preserve upstream fields beyond the subset represented by the model.
             return json.dumps(payload, indent=2)
         case OutputFormat.CSV:
             return format_leaderboard_as_csv(leaderboard, year=year, board_id=board_id)
@@ -167,6 +168,7 @@ def _read_fresh_cache(cache_file: Path) -> dict[str, Any] | None:
     if age_seconds > LEADERBOARD_CACHE_TTL.total_seconds():
         return None
 
+    # A fresh file records a recent fetch even when its contents are damaged.
     try:
         payload = json.loads(cache_file.read_text(encoding="utf-8"))
         if not isinstance(payload, dict):
@@ -260,6 +262,7 @@ def format_leaderboard_as_csv(
 
 
 def format_leaderboard_as_table(leaderboard: Leaderboard) -> Table:
+    """Render the same member order used for CSV, with UTC timestamps."""
     table = Table(title=Text(f"Advent of Code {leaderboard.event} – Private Leaderboard"))
 
     table.add_column("Rank", justify="right", style="bold")
