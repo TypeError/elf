@@ -7,9 +7,8 @@ PART = 1
 USE_SAMPLE = False
 SUBMIT = False
 
-# In Positron, run Setup through the selected part after changing the puzzle
-# or input mode. Inspect the answer, then set SUBMIT = True in the console
-# and run the Submit cell.
+# After changing the puzzle or input mode, run Setup through the selected part.
+# Inspect the answer, then set SUBMIT = True in the console and run Submit.
 
 part1_answer = part2_answer = None
 input_key = parsed_key = answer_key = None
@@ -32,14 +31,12 @@ input_key = (YEAR, DAY, USE_SAMPLE)
 part1_answer = part2_answer = None
 parsed_key = answer_key = None
 
-# Adapt this to the puzzle.
 data = lines
 parsed_key = input_key
 
 # %% Part 1
 if PART == 1 and parsed_key == (YEAR, DAY, USE_SAMPLE):
     part1_answer = answer_key = None
-    # Implement Part 1 here using data.
     part1_answer = None
     if part1_answer is not None:
         answer_key = (*parsed_key, 1)
@@ -48,7 +45,6 @@ if PART == 1 and parsed_key == (YEAR, DAY, USE_SAMPLE):
 # %% Part 2
 if PART == 2 and parsed_key == (YEAR, DAY, USE_SAMPLE):
     part2_answer = answer_key = None
-    # Implement Part 2 here using data.
     part2_answer = None
     if part2_answer is not None:
         answer_key = (*parsed_key, 2)
