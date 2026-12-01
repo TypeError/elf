@@ -212,6 +212,7 @@ Behaviors:
 - Year and day are required to avoid accidental submissions.
 - Detects locked puzzles (future days or future years) and shows unlock timestamp.
 - Identifies too high / too low / duplicate guesses from local cache
+- Keeps wrong-level replies out of the guess cache so you can retry after the part unlocks
 - Honors and persists AoC's exact cooldown deadline; falls back to 60 seconds if the response format is unfamiliar
 - Never sleeps or automatically retries a submission—you remain in control of every POST
 - Writes to guess cache automatically (per part)
@@ -298,6 +299,7 @@ Prints stars for each day.
 ### `elf open`
 
 Opens puzzle pages in your browser.
+If the browser cannot launch, elf prints the URL to stderr and exits with code `1`.
 
 ```sh
 Usage: elf open [YEAR] [DAY]
@@ -405,6 +407,8 @@ We recommend [Positron](https://positron.posit.co/download.html) for working thr
 Set `PART` to `1` or `2` in **Setup**. To try an example, paste it into `sample` in **Load Input** and set `USE_SAMPLE = True`. Run **Setup** through the selected part.
 
 For a real submission, set `USE_SAMPLE = False`, rerun **Setup** through the selected part, and inspect the answer. Set `SUBMIT = True` in the console, then run **Submit**. The file also runs with `python 2025/day01.py` and defaults to submission off.
+
+If your Advent of Code session changes, rerun from **Load Input** through the selected part before submitting. The template checks that the session used to load the input matches the session used to submit the answer.
 
 ### Puzzle Helpers
 
