@@ -37,7 +37,7 @@ This creates `2025/day01.py`. Use `--output path/to/day01.py` for a custom locat
 2. Run **Setup** through the selected part. Edit `data = lines` in **Parse Input** as needed, then replace the answer placeholder in the selected part. Inspect `raw`, `lines`, `data`, and your intermediate variables in the Variables pane.
 3. For a real answer, set `USE_SAMPLE = False` and rerun **Setup** through the selected part. Inspect the result, set `SUBMIT = True` in the console, and run **Submit**.
 
-Rerun from **Setup** after changing the puzzle, input mode, or Advent of Code account. Loading or parsing input clears both answers. Submission requires a computed answer for the selected part and real input for the current year and day.
+Rerun from **Setup** after changing the puzzle, input mode, or Advent of Code account. Loading or parsing input clears both answers. Submission requires a computed answer for the selected part and real input for the current year and day. If the session cookie changes after input is loaded, rerun from **Load Input** through the selected part before submitting.
 
 You can also run `uv run python 2025/day01.py` in the configured environment. It prints the selected answer once implemented. Submission is off by default.
 
