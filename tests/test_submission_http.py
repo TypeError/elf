@@ -4,7 +4,7 @@ from typing import ClassVar
 import httpx
 import pytest
 
-from elf.answer import submit_to_aoc
+from elf.answer import submit_answer, submit_to_aoc
 from elf.cache import get_cache_guess_file
 from elf.exceptions import SubmissionError
 from elf.models import SubmissionStatus
@@ -52,6 +52,29 @@ def test_correct_submission_is_parsed_and_cached_for_its_account(monkeypatch, tm
     assert result.is_cached is False
     assert get_cache_guess_file(2025, 1, "account-a").exists()
     assert not get_cache_guess_file(2025, 1, "account-b").exists()
+
+
+def test_wrong_level_does_not_block_same_guess_after_part_one(monkeypatch, tmp_path):
+    monkeypatch.setenv("ELF_CACHE_DIR", str(tmp_path / "cache"))
+    monkeypatch.setattr("elf.answer.AOCClient", _FakeSubmissionClient)
+    _FakeSubmissionClient.response = _response(
+        200,
+        "<article>You don't seem to be solving the right level. "
+        "Did you already complete it?</article>",
+    )
+
+    premature = submit_answer(2025, 1, 2, "42", "account")
+
+    assert premature.result is SubmissionStatus.INCORRECT
+    assert "right level" in premature.message
+    assert not get_cache_guess_file(2025, 1, "account").exists()
+
+    _FakeSubmissionClient.response = _response(200, "<article>That's the right answer!</article>")
+    part_one = submit_answer(2025, 1, 1, "23", "account")
+    part_two = submit_answer(2025, 1, 2, "42", "account")
+
+    assert part_one.is_correct and part_two.is_correct
+    assert not part_two.is_cached
 
 
 @pytest.mark.parametrize(
