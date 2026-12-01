@@ -12,7 +12,7 @@ import httpx
 from .constants import VERSION
 
 _user_agent_prefix = f"elf/{VERSION}"
-_default_user_agent = "+https://github.com/snally-dev/elf"
+_default_user_agent = "+https://github.com/typeerror/elf"
 
 
 def _build_http_client() -> httpx.Client:
@@ -58,6 +58,12 @@ def _validate_user_agent(user_agent: str | None) -> bool:
 
 
 class AOCClient:
+    """Transport for AoC endpoints with explicit HTTP client ownership.
+
+    Use as a context manager to close the default client. When a caller
+    supplies an HTTP client, the caller owns its configuration and lifetime.
+    """
+
     def __init__(
         self,
         session_token: str | None,
@@ -85,8 +91,9 @@ class AOCClient:
         backoff: float = 0.5,
         params: dict[str, str] | None = None,
     ) -> httpx.Response:
-        """
-        Basic retry wrapper for idempotent GETs to smooth over transient network hiccups.
+        """Retry transport failures on GET with exponential backoff.
+
+        HTTP responses are returned for the endpoint to interpret.
         """
         attempt = 0
         while True:
@@ -124,6 +131,7 @@ class AOCClient:
         """
         Submit an answer for a specific year, day, and part.
         """
+        # Use a single POST because a timeout can occur after AoC accepts it.
         data = {"level": str(part), "answer": answer}
         response = self._post(f"/{year}/day/{day}/answer", data=data)
         return response
