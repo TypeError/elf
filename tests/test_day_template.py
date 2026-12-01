@@ -78,22 +78,17 @@ def _implemented_source():
 
 
 @pytest.mark.parametrize(
-    ("part", "submit", "expected_answer", "expected_output"),
+    ("part", "expected_answer", "expected_output"),
     [
-        (1, False, 0, "Part 1: 0\n"),
-        (1, True, 0, "Part 1: 0\nNone\n"),
-        (2, True, 2, "Part 2: 2\nNone\n"),
+        (1, 0, "Part 1: 0\n"),
+        (2, 2, "Part 2: 2\n"),
     ],
 )
 def test_rendered_template_runs_only_selected_part(
-    monkeypatch, capsys, part, submit, expected_answer, expected_output
+    monkeypatch, capsys, part, expected_answer, expected_output
 ):
     submissions = _mock_template_api(monkeypatch)
-    source = (
-        _implemented_source()
-        .replace("PART = 1", f"PART = {part}")
-        .replace("SUBMIT = False", f"SUBMIT = {submit}")
-    )
+    source = _implemented_source().replace("PART = 1", f"PART = {part}")
     namespace = {"__name__": "__main__"}
 
     exec(compile(source, "day01.py", "exec"), namespace)
@@ -102,15 +97,13 @@ def test_rendered_template_runs_only_selected_part(
     assert namespace["lines"] == namespace["data"] == ["10", "20"]
     assert namespace[f"part{part}_answer"] == expected_answer
     assert namespace[f"part{3 - part}_answer"] is None
-    assert submissions == (
-        [((2026, 1, part, expected_answer), {"session": "account-a"})] if submit else []
-    )
+    assert submissions == []
     assert capsys.readouterr().out == expected_output
 
 
 def test_unfinished_rendered_template_is_silent(monkeypatch, capsys):
     submissions = _mock_template_api(monkeypatch)
-    source = render_day_template(2026, 1).replace("SUBMIT = False", "SUBMIT = True")
+    source = render_day_template(2026, 1)
     namespace = {"__name__": "__main__"}
 
     exec(compile(source, "day01.py", "exec"), namespace)
@@ -162,10 +155,12 @@ def test_template_cells_track_input_and_selected_part(monkeypatch, capsys):
     for setting, changed_value in [("YEAR", 2024), ("DAY", 2), ("PART", 1)]:
         original_value = namespace[setting]
         namespace[setting] = changed_value
+        namespace["SUBMIT"] = True
         run("Submit")
         namespace[setting] = original_value
     assert submissions == []
 
+    namespace["SUBMIT"] = True
     run("Submit")
     assert fetches == [(2026, 1, "account-a")]
     assert submissions == [((2026, 1, 2, 2), {"session": "account-a"})]
@@ -198,8 +193,9 @@ def test_template_requires_reloaded_input_after_account_switch(monkeypatch, caps
     inputs = {"account-a": "10\n20\n", "account-b": "30\n"}
     monkeypatch.setattr(elf, "get_puzzle_input", lambda year, day, *, session: inputs[session])
     run, namespace = _run_cells(_implemented_source())
-    namespace.update(PART=2, SUBMIT=True)
+    namespace["PART"] = 2
     run("Load Input", "Parse Input", "Part 2")
+    namespace["SUBMIT"] = True
 
     monkeypatch.setenv("AOC_SESSION", "account-b")
     run("Submit")
@@ -207,9 +203,29 @@ def test_template_requires_reloaded_input_after_account_switch(monkeypatch, caps
     assert submissions == []
     assert "Rerun from Load Input" in capsys.readouterr().out
 
-    run("Load Input", "Parse Input", "Part 2", "Submit")
+    run("Load Input", "Parse Input", "Part 2")
+    namespace["SUBMIT"] = True
+    run("Submit")
     assert submissions == [((2026, 1, 2, 1), {"session": "account-b"})]
     assert "_session" not in namespace
+
+
+def test_submission_approval_is_single_use(monkeypatch):
+    submissions = _mock_template_api(monkeypatch)
+    run, namespace = _run_cells(_implemented_source())
+    run("Load Input", "Parse Input", "Part 1")
+    namespace["SUBMIT"] = True
+    run("Submit", "Submit")
+
+    assert [args[1] for args, _ in submissions] == [1]
+
+    namespace.update(DAY=2, SUBMIT=True)
+    run("Load Input", "Parse Input", "Part 1", "Submit")
+    assert [args[1] for args, _ in submissions] == [1]
+
+    namespace["SUBMIT"] = True
+    run("Submit")
+    assert [args[1] for args, _ in submissions] == [1, 2]
 
 
 def test_importing_template_never_submits_answers(monkeypatch, capsys):
