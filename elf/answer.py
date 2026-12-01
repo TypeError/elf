@@ -76,7 +76,6 @@ class AocMessageType(Enum):
     TOO_HIGH = auto()
     TOO_LOW = auto()
     RECENT_SUBMISSION = auto()
-    ALREADY_COMPLETED = auto()
     INCORRECT = auto()
     WRONG_LEVEL = auto()
     UNEXPECTED = auto()
@@ -93,8 +92,8 @@ def classify_message(content: str) -> AocMessageType:
         ("too high", AocMessageType.TOO_HIGH),
         ("too low", AocMessageType.TOO_LOW),
         ("You gave an answer too recently", AocMessageType.RECENT_SUBMISSION),
-        ("Did you already complete it", AocMessageType.ALREADY_COMPLETED),
         ("You don't seem to be solving the right level", AocMessageType.WRONG_LEVEL),
+        ("Did you already complete it", AocMessageType.WRONG_LEVEL),
         ("That's not the right answer", AocMessageType.INCORRECT),
     ]
 
@@ -265,12 +264,16 @@ def submit_to_aoc(
             status = SubmissionStatus.WAIT
             retry_at = _parse_wait_retry_at(content) or datetime.now(UTC) + WAIT_CACHE_TTL
             message = _wait_message(retry_at, cached=False)
-        case AocMessageType.ALREADY_COMPLETED:
-            message = get_already_completed_message()
-            status = SubmissionStatus.COMPLETED
         case AocMessageType.WRONG_LEVEL:
-            message = get_wrong_level_message()
-            status = SubmissionStatus.INCORRECT
+            # AoC has not judged this answer. The same guess may be valid
+            # once its part is available.
+            return SubmissionResult(
+                guess=answer,
+                result=SubmissionStatus.INCORRECT,
+                message=get_wrong_level_message(),
+                is_correct=False,
+                is_cached=False,
+            )
         case AocMessageType.INCORRECT:
             message = get_incorrect_answer_message(answer)
             status = SubmissionStatus.INCORRECT
@@ -363,6 +366,10 @@ def check_cached_guesses(
     for g in guesses:
         if g.part != level:
             continue
+        # Older versions recorded ambiguous wrong-level replies as COMPLETED.
+        # Only a cached correct answer establishes that the part is solved.
+        if g.status is SubmissionStatus.COMPLETED:
+            continue
 
         # A later response supersedes an earlier local cooldown entry.
         if g.status is SubmissionStatus.WAIT and _wait_is_active(g, now):
@@ -380,9 +387,7 @@ def check_cached_guesses(
             duplicate_guess = g
 
         match g:
-            # A correct answer proves the part is complete just as surely as a
-            # later "already completed" response.
-            case Guess(status=SubmissionStatus.CORRECT | SubmissionStatus.COMPLETED):
+            case Guess(status=SubmissionStatus.CORRECT):
                 completed_guess = g
 
             # Bounds checking (int only)
