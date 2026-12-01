@@ -6,21 +6,21 @@ Elf helps you fetch Advent of Code inputs, work through puzzles in Positron, sub
 
 ## Install and connect
 
-Elf requires Python 3.11 or later. From your puzzle project, install it in the Python environment you use in Positron.
+Elf requires Python 3.11 or later. From your puzzle project, install it as a project dependency. If you are starting with an empty folder, run `uv init` there first.
 
 ```bash
 uv add elf
 uv run elf --help
 ```
 
-Use `python -m pip install elf` if you manage the environment with pip. With a project environment activated, run `elf` directly. For CLI-only use, install with `uv tool install elf`.
+The examples on this page use `uv run` to select the project environment. If you install with `python -m pip install elf` in an active environment or use `uv tool install elf` for CLI-only use, run `elf` directly.
 
 Sign in to Advent of Code and copy the `session` cookie for `adventofcode.com` from your browser’s storage inspector. Set it in the environment used by Elf. Set a contact email so Advent of Code can identify automated requests.
 
 ```bash
 export AOC_SESSION="your-session-cookie"
 export AOC_USER_AGENT="you@example.com"
-elf doctor
+uv run elf doctor
 ```
 
 In PowerShell, use `$env:AOC_SESSION = "your-session-cookie"` and `$env:AOC_USER_AGENT = "you@example.com"`. Launch Positron from a configured environment or set the variables in the environment used by its Python session. Keep the cookie out of scripts and version control. `elf doctor` checks local configuration without contacting Advent of Code.
@@ -28,41 +28,29 @@ In PowerShell, use `$env:AOC_SESSION = "your-session-cookie"` and `$env:AOC_USER
 ## Solve a puzzle in Positron
 
 ```bash
-elf new 2026 1
+uv run elf new 2025 1
 ```
 
-This creates `2026/day01.py`. Use `--output path/to/day01.py` for a custom location. Elf refuses to overwrite an existing file.
+This creates `2025/day01.py`. Use `--output path/to/day01.py` for a custom location. Elf refuses to overwrite an existing file.
 
-1. Open the file in Positron. In **Setup**, choose `PART = 1` or `PART = 2`. To work offline with an example, paste it into `sample` in **Load Input** and set `USE_SAMPLE = True`.
+1. Open your puzzle folder in [Positron](https://positron.posit.co/download.html) and select the Python interpreter where you installed Elf. With uv, this is the project’s `.venv` interpreter. Open the generated file. In **Setup**, choose `PART = 1` or `PART = 2`. To work offline with an example, paste it into `sample` in **Load Input** and set `USE_SAMPLE = True`.
 2. Run **Setup** through the selected part. Edit `data = lines` in **Parse Input** as needed, then replace the answer placeholder in the selected part. Inspect `raw`, `lines`, `data`, and your intermediate variables in the Variables pane.
 3. For a real answer, set `USE_SAMPLE = False` and rerun **Setup** through the selected part. Inspect the result, set `SUBMIT = True` in the console, and run **Submit**.
 
 Rerun from **Setup** after changing the puzzle, input mode, or Advent of Code account. Loading or parsing input clears both answers. Submission requires a computed answer for the selected part and real input for the current year and day.
 
-You can also run `python 2026/day01.py` in the configured environment. It prints the selected answer once implemented. Submission is off by default.
-
-## Common terminal commands
-
-| Task | Command |
-|---|---|
-| Save puzzle input | `elf input 2026 1 > day01.txt` |
-| Open the puzzle in a browser | `elf open 2026 1` |
-| Submit Part 1 with the answer 123 | `elf answer 2026 1 1 123` |
-| Inspect local guess history | `elf guesses 2026 1` |
-| Check yearly progress | `elf status 2026` |
-| Export a private leaderboard | `elf leaderboard 2026 123456 --format csv > leaderboard.csv` |
-| Locate the cache | `elf cache` |
-
-Run `elf COMMAND --help` for options. A leaderboard view key can be passed with `--view-key`. Inputs and guesses are cached by session cookie fingerprint. Leaderboard responses are cached for 15 minutes. Set `ELF_CACHE_DIR` to choose a different cache location. Answer submissions can be short-circuited by local guess history or an active cooldown. Elf does not automatically retry a submission.
+You can also run `uv run python 2025/day01.py` in the configured environment. It prints the selected answer once implemented. Submission is off by default.
 
 ## Use Elf from Python
 
 ```python
 from elf import get_puzzle_input, get_user_status
 
-lines = get_puzzle_input(2026, 1).splitlines()
-status = get_user_status(2026)
+lines = get_puzzle_input(2025, 1).splitlines()
+status = get_user_status(2025)
 print(status.total_stars)
 ```
 
 The same session configuration applies in Python. See **Reference** for `submit_puzzle_answer`, `get_private_leaderboard`, and the available result models and output formats.
+
+See [Command-line workflows](user-guide/command-line.qmd) for common commands, output formats, and cache behavior.
