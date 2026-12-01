@@ -1,7 +1,6 @@
 import ast
 import importlib.util
 import re
-import runpy
 from pathlib import Path
 
 import pytest
@@ -15,10 +14,9 @@ CELL_MARKERS = [
     "# %% Setup",
     "# %% Load Input",
     "# %% Parse Input",
-    "# %% Explore",
     "# %% Part 1",
     "# %% Part 2",
-    "# %% Submit Answers",
+    "# %% Submit",
 ]
 
 
@@ -33,24 +31,12 @@ def _mock_template_api(monkeypatch):
     return submissions
 
 
-def test_template_is_valid_python_with_expected_cells_and_api_usage():
+def test_template_is_valid_python_with_expected_cells():
     source = TEMPLATE.read_text(encoding="utf-8")
     tree = ast.parse(source, filename=str(TEMPLATE))
 
     assert [line for line in source.splitlines() if line.startswith("# %%")] == CELL_MARKERS
-    assert "from elf import get_puzzle_input" in source
-    assert "# from elf import submit_puzzle_answer" in source
-    assert "raw = sample if USE_SAMPLE else get_puzzle_input(YEAR, DAY)" in source
-    assert "# part1_submission = submit_puzzle_answer(YEAR, DAY, 1, part1_answer)" in source
-    assert "# part2_submission = submit_puzzle_answer(YEAR, DAY, 2, part2_answer)" in source
-
-    called_names = {
-        call.func.id
-        for call in ast.walk(tree)
-        if isinstance(call, ast.Call) and isinstance(call.func, ast.Name)
-    }
-    assert "get_puzzle_input" in called_names
-    assert "submit_puzzle_answer" not in called_names
+    assert not any(isinstance(node, ast.FunctionDef) for node in ast.walk(tree))
 
 
 def test_template_renderer_sets_year_and_day():
@@ -59,25 +45,6 @@ def test_template_renderer_sets_year_and_day():
     ast.parse(source)
     assert "YEAR = 2024" in source
     assert "DAY = 25" in source
-
-
-def test_template_sample_mode_does_not_fetch_real_input(monkeypatch, capsys):
-    source = render_day_template(2025, 1)
-    source = source.replace("USE_SAMPLE = False", "USE_SAMPLE = True", 1)
-    source = source.replace('sample = """\\\n""".strip()', 'sample = """\\\n1\n2\n""".strip()', 1)
-    monkeypatch.setattr(
-        elf,
-        "get_puzzle_input",
-        lambda *args, **kwargs: pytest.fail("Sample mode fetched the real puzzle input."),
-    )
-    namespace = {"__name__": "__main__"}
-
-    exec(compile(source, "day01.py", "exec"), namespace)
-
-    assert namespace["raw"] == "1\n2"
-    assert namespace["lines"] == ["1", "2"]
-    assert namespace["data"] == ["1", "2"]
-    assert capsys.readouterr().out == "Part 1: None\nPart 2: None\n"
 
 
 def test_template_creation_uses_default_name_and_refuses_overwrite(monkeypatch, tmp_path):
@@ -101,39 +68,126 @@ def test_template_creation_supports_nested_output_and_validates_day(tmp_path):
         create_day_template(2025, 13, tmp_path / "day13.py")
 
 
-def test_template_runs_as_a_script_with_visible_unsolved_variables(monkeypatch, capsys):
+def _implemented_source():
+    return (
+        render_day_template(2026, 1)
+        .replace("    part1_answer = None", "    part1_answer = 0")
+        .replace("    part2_answer = None", "    part2_answer = len(data)")
+    )
+
+
+@pytest.mark.parametrize(
+    ("part", "submit", "expected_answer", "expected_output"),
+    [
+        (1, False, 0, "Part 1: 0\n"),
+        (1, True, 0, "Part 1: 0\nNone\n"),
+        (2, True, 2, "Part 2: 2\nNone\n"),
+    ],
+)
+def test_rendered_template_runs_only_selected_part(
+    monkeypatch, capsys, part, submit, expected_answer, expected_output
+):
     submissions = _mock_template_api(monkeypatch)
-
-    namespace = runpy.run_path(str(TEMPLATE), run_name="__main__")
-
-    assert namespace["raw"] == "10\n20\n"
-    assert namespace["lines"] == ["10", "20"]
-    assert namespace["data"] == ["10", "20"]
-    assert namespace["sample"] == ""
-    assert namespace["USE_SAMPLE"] is False
-    assert namespace["part1_answer"] is None
-    assert namespace["part2_answer"] is None
-    assert submissions == []
-    assert capsys.readouterr().out == "Part 1: None\nPart 2: None\n"
-
-
-def test_template_cells_share_an_interactive_namespace(monkeypatch, capsys):
-    submissions = _mock_template_api(monkeypatch)
-    source = TEMPLATE.read_text(encoding="utf-8")
-    cells = [cell for cell in re.split(r"(?=^# %% )", source, flags=re.MULTILINE) if cell]
+    source = (
+        _implemented_source()
+        .replace("PART = 1", f"PART = {part}")
+        .replace("SUBMIT = False", f"SUBMIT = {submit}")
+    )
     namespace = {"__name__": "__main__"}
 
-    for cell in cells:
-        exec(compile(cell, str(TEMPLATE), "exec"), namespace)
+    exec(compile(source, "day01.py", "exec"), namespace)
 
     assert namespace["raw"] == "10\n20\n"
-    assert namespace["lines"] == ["10", "20"]
-    assert namespace["data"] == ["10", "20"]
-    assert namespace["sample"] == ""
+    assert namespace["lines"] == namespace["data"] == ["10", "20"]
+    assert namespace[f"part{part}_answer"] == expected_answer
+    assert namespace[f"part{3 - part}_answer"] is None
+    assert submissions == ([((2026, 1, part, expected_answer), {})] if submit else [])
+    assert capsys.readouterr().out == expected_output
+
+
+def test_unfinished_rendered_template_is_silent(monkeypatch, capsys):
+    submissions = _mock_template_api(monkeypatch)
+    source = render_day_template(2026, 1).replace("SUBMIT = False", "SUBMIT = True")
+    namespace = {"__name__": "__main__"}
+
+    exec(compile(source, "day01.py", "exec"), namespace)
+
     assert namespace["part1_answer"] is None
     assert namespace["part2_answer"] is None
     assert submissions == []
-    assert capsys.readouterr().out == "Part 1: None\nPart 2: None\n"
+    assert capsys.readouterr().out == ""
+
+
+def _run_cells(source):
+    cells = re.split(r"(?=^# %% )", source, flags=re.MULTILINE)[1:]
+    namespace = {"__name__": "__main__"}
+
+    def run(*names):
+        for name in names:
+            cell = cells[CELL_MARKERS.index(f"# %% {name}")]
+            exec(compile(cell, "day01.py", "exec"), namespace)
+
+    run("Setup")
+    return run, namespace
+
+
+def test_template_cells_track_input_and_selected_part(monkeypatch, capsys):
+    submissions = _mock_template_api(monkeypatch)
+    fetches = []
+
+    def fetch(year, day):
+        fetches.append((year, day))
+        return "10\n20\n"
+
+    monkeypatch.setattr(elf, "get_puzzle_input", fetch)
+    source = _implemented_source().replace('\n"""\n', '\nsample\n"""\n')
+    run, namespace = _run_cells(source)
+    namespace.update(PART=2, USE_SAMPLE=True, SUBMIT=True)
+    run("Load Input", "Parse Input", "Part 1", "Part 2", "Submit")
+
+    assert namespace["raw"] == "sample\n"
+    assert namespace["lines"] == namespace["data"] == ["sample"]
+    assert namespace["part2_answer"] == 1
+    assert fetches == submissions == []
+    assert capsys.readouterr().out == "Part 2: 1\n"
+
+    namespace["USE_SAMPLE"] = False
+    run("Part 2", "Submit")
+    assert submissions == []
+
+    run("Load Input", "Parse Input", "Part 2")
+    for setting, changed_value in [("YEAR", 2024), ("DAY", 2), ("PART", 1)]:
+        original_value = namespace[setting]
+        namespace[setting] = changed_value
+        run("Submit")
+        namespace[setting] = original_value
+    assert submissions == []
+
+    run("Submit")
+    assert fetches == [(2026, 1)]
+    assert submissions == [((2026, 1, 2, 2), {})]
+    assert capsys.readouterr().out == "Part 2: 2\nNone\n"
+
+
+@pytest.mark.parametrize("failed_cell", ["Load Input", "Parse Input"])
+def test_failed_reload_or_reparse_invalidates_answers(monkeypatch, failed_cell):
+    submissions = _mock_template_api(monkeypatch)
+    source = _implemented_source().replace("data = lines", "data = list(map(int, lines))")
+    run, namespace = _run_cells(source)
+    run("Load Input", "Parse Input", "Part 1")
+    namespace.update(SUBMIT=True, lines=["invalid integer"])
+
+    def fail_fetch(year, day):
+        raise ValueError("Input unavailable")
+
+    namespace["get_puzzle_input"] = fail_fetch
+    with pytest.raises(ValueError):
+        run(failed_cell)
+    run("Part 1", "Submit")
+
+    assert namespace["part1_answer"] is None
+    assert namespace["part2_answer"] is None
+    assert submissions == []
 
 
 def test_importing_template_never_submits_answers(monkeypatch, capsys):
@@ -147,4 +201,4 @@ def test_importing_template_never_submits_answers(monkeypatch, capsys):
     assert module.part1_answer is None
     assert module.part2_answer is None
     assert submissions == []
-    assert capsys.readouterr().out == "Part 1: None\nPart 2: None\n"
+    assert capsys.readouterr().out == ""
