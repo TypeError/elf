@@ -18,6 +18,7 @@ if type(PART) is not int or PART not in (1, 2):
     raise ValueError("PART must be 1 or 2")
 
 # %% Load Input
+SUBMIT = False
 part1_answer = part2_answer = None
 input_key = parsed_key = answer_key = None
 
@@ -38,6 +39,7 @@ lines = raw.splitlines()
 input_key = (YEAR, DAY, USE_SAMPLE)
 
 # %% Parse Input
+SUBMIT = False
 part1_answer = part2_answer = None
 parsed_key = answer_key = None
 
@@ -46,6 +48,7 @@ parsed_key = input_key
 
 # %% Part 1
 if PART == 1 and parsed_key == (YEAR, DAY, USE_SAMPLE):
+    SUBMIT = False
     part1_answer = answer_key = None
     part1_answer = None  # Your Part 1 answer
     if part1_answer is not None:
@@ -54,6 +57,7 @@ if PART == 1 and parsed_key == (YEAR, DAY, USE_SAMPLE):
 
 # %% Part 2
 if PART == 2 and parsed_key == (YEAR, DAY, USE_SAMPLE):
+    SUBMIT = False
     part2_answer = answer_key = None
     part2_answer = None  # Your Part 2 answer
     if part2_answer is not None:
@@ -62,8 +66,9 @@ if PART == 2 and parsed_key == (YEAR, DAY, USE_SAMPLE):
 
 # %% Submit
 # Check the answer, then set SUBMIT = True in the console.
+submit_requested, SUBMIT = SUBMIT is True, False
 if (
-    SUBMIT is True
+    submit_requested
     and USE_SAMPLE is False
     and type(PART) is int
     and answer_key == (YEAR, DAY, False, PART)
