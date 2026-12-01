@@ -7,7 +7,8 @@ Notable user-facing changes to elf are documented here.
 ### Fixed
 
 - A wrong-level reply no longer blocks a valid Part 2 retry. Elf ignores ambiguous completion entries from older guess caches.
-- Newly generated puzzle files require fresh input and a recomputed answer after an Advent of Code session change.
+- Newly generated puzzle files require a fresh opt-in for each submission and a recomputed answer after an Advent of Code session change.
+- Cache locks now use operating-system locking to prevent a waiting process from deleting another process’s lock.
 - `elf open` reports browser launch failures and prints the URL for manual use.
 
 ### Changed
