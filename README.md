@@ -1,10 +1,8 @@
 # elf: Advent of Code helper for Python
 
-<p align="center">
-  <img src="https://snally.com/assets/elf-logo.png" width="200" alt="elf logo">
-</p>
-
 A fast, modern Advent of Code CLI with caching, guardrails, leaderboards, and a lightweight Python API.
+
+Read the [Elf documentation](https://typeerror.com/elf/) for the getting-started guide, CLI workflows, and Python API reference.
 
 Works on macOS, Linux, and Windows. Most networked commands require an AoC session cookie (`AOC_SESSION`).
 
@@ -123,7 +121,7 @@ If this variable is not set or does not look like an email address, elf falls ba
 Your User-Agent header will look like `elf/<version> (you@example.com)`.
 This helps Eric identify the person sending the traffic while still including the library name.
 
-If the warning fires, elf instead sends `elf/<version> (+https://github.com/snally-dev/elf)` so AoC still sees a recognizable identifier even without your email.
+If the warning fires, elf instead sends `elf/<version> (+https://github.com/typeerror/elf)` so AoC still sees a recognizable identifier even without your email.
 
 ## Quick Start
 
@@ -393,7 +391,7 @@ print(status)
 
 ### Interactive Puzzle Template
 
-Create a solution file from elf's [interactive template](https://github.com/snally-dev/elf/blob/main/elf/templates/day_template.py):
+Create a solution file from elf's [interactive template](https://github.com/typeerror/elf/blob/main/elf/templates/day_template.py):
 
 ```sh
 elf new 2025 1
@@ -402,7 +400,7 @@ elf new 2025 2 --output solutions/2025/day02.py
 
 By default, Elf creates `YEAR/dayDD.py`, creating parent directories as needed. It refuses to overwrite existing files.
 
-We recommend Positron for running individual cells and inspecting `raw`, `lines`, `data`, and your answers in the Variables pane.
+We recommend [Positron](https://positron.posit.co/download.html) for working through puzzles interactively. Open your puzzle project, select the Python interpreter where you installed elf, and run individual `# %%` cells. Use the Variables pane to inspect `raw`, `lines`, `data`, and your answers as you work.
 
 Set `PART` to `1` or `2` in **Setup**. To try an example, paste it into `sample` in **Load Input** and set `USE_SAMPLE = True`. Run **Setup** through the selected part.
 
@@ -526,7 +524,26 @@ Alternatively, you can still run:
 python -m pytest
 ```
 
-Running `python -m pytest` directly requires `pytest` to be installed in your environment. Install it via `pip install pytest>=9.0.1` (or use `uv sync --group dev` and `uv run pytest`) before running the command outside of `uv`.
+Running `python -m pytest` directly requires `pytest` to be installed in your environment. Install it via `pip install "pytest>=9.0.1"` (or use `uv sync --group dev` and `uv run pytest`) before running the command outside of `uv`.
+
+### Build the documentation
+
+Install [Quarto](https://quarto.org/docs/get-started/), then run these commands from the repository root.
+
+```sh
+uv sync --locked --group docs
+uv run --locked --group docs great-docs lint
+uv run --locked --group docs great-docs build
+uv run --locked --group docs great-docs preview
+```
+
+Edit the guides in `user_guide/` and the API reference in the public Python docstrings. The rendered site is written to `great-docs/_site/`.
+
+### Hosting and releases
+
+The docs workflow deploys to GitHub Pages from `typeerror/elf`. To serve it at `https://typeerror.com/elf/`, configure `typeerror.com` on the account’s Pages site. In the `elf` repository’s Pages settings, select **GitHub Actions** as the source and leave the project-level custom domain blank so the project inherits the account domain. [GitHub Pages custom domains](https://docs.github.com/en/pages/configuring-a-custom-domain-for-your-github-pages-site/about-custom-domains-and-github-pages)
+
+The release workflow uses PyPI Trusted Publishing. Configure the `elf` project on PyPI with owner `typeerror`, repository `elf`, workflow `publish.yml`, and environment `pypi`. [PyPI Trusted Publishing setup](https://docs.pypi.org/trusted-publishers/adding-a-publisher/)
 
 ## Special Thanks
 
