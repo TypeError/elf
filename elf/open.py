@@ -5,6 +5,7 @@ from .models import OpenKind
 
 
 def open_page(year: int, day: int, kind: OpenKind) -> str:
+    """Hand an Advent of Code URL to the default browser."""
     validate_event_day(year, day)
 
     url = "https://adventofcode.com/"

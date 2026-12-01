@@ -11,18 +11,17 @@ def get_puzzle_input(year: int, day: int, session: str | None = None) -> str:
     """
     Retrieve the raw puzzle input for a specific Advent of Code puzzle.
 
-    This is equivalent to opening the “Input” page on adventofcode.com and
-    copying the contents. The returned string is exactly what the puzzle
-    expects you to parse — no transformations are applied.
+    The input is specific to your Advent of Code account. Line breaks and
+    surrounding whitespace are retained for parsing in your solution.
 
     Parameters
     ----------
-    year:
+    year
         The Advent of Code event year (e.g., ``2024``).
-    day:
+    day
         The puzzle day number (``1``–``25`` for 2015–2024; ``1``–``12``
         for reduced-format events).
-    session:
+    session
         An Advent of Code session token. If omitted, the value of the
         ``AOC_SESSION`` environment variable will be used instead.
 
@@ -36,12 +35,23 @@ def get_puzzle_input(year: int, day: int, session: str | None = None) -> str:
     MissingSessionTokenError
         If no session token is supplied and ``AOC_SESSION`` is not set.
     InputFetchError
-        If the request fails or the page cannot be retrieved.
+        If fetching or saving the input fails.
+    PuzzleLockedError
+        If the puzzle has yet to unlock in America/New_York.
+    ValueError
+        If the year or day falls outside the event format.
 
     Notes
     -----
-    - This function performs an authenticated HTTP request.
-    - Advent of Code input pages are personalized per user.
+    Inputs are cached by a fingerprint of the session token. A cache miss
+    makes an authenticated HTTP request.
+
+    Examples
+    --------
+    Fetch an archived puzzle using the session in your environment.
+
+    >>> from elf import get_puzzle_input
+    >>> lines = get_puzzle_input(2025, 1).splitlines()  # doctest: +SKIP
     """
     return get_input(year, day, session)
 
@@ -56,21 +66,20 @@ def submit_puzzle_answer(
     """
     Submit an answer for a specific puzzle part.
 
-    This mirrors pressing the “Submit” button on the Advent of Code website.
-    The response indicates whether the answer was correct, incorrect, already
-    solved, or rate-limited.
+    Local guess history can resolve duplicate answers, numeric bounds,
+    completed parts, and active cooldowns before a network request.
 
     Parameters
     ----------
-    year:
+    year
         The event year (e.g., ``2024``).
-    day:
+    day
         The puzzle day number.
-    part:
+    part
         The puzzle part (``1`` or ``2``).
-    answer:
-        The answer to submit, as an integer or string.
-    session:
+    answer
+        The answer to submit. Strings are stripped of surrounding whitespace.
+    session
         An Advent of Code session token. If omitted, ``AOC_SESSION`` is used.
 
     Returns
@@ -81,14 +90,20 @@ def submit_puzzle_answer(
     Raises
     ------
     MissingSessionTokenError
-        If no valid session token is available.
+        If no session token is supplied or configured.
+    PuzzleLockedError
+        If the puzzle has yet to unlock in America/New_York.
+    SubmissionError
+        If the request fails or elf cannot prepare or lock the guess cache.
+    ElfError
+        If elf cannot read the guess history.
     ValueError
-        If the submission parameters are invalid.
+        If the date or part is invalid, or the answer is blank.
 
     Notes
     -----
-    - Advent of Code enforces a submission cooldown after incorrect answers.
-    - This function does **not** retry automatically.
+    Each call makes at most one submission. For a cooldown result, use
+    ``retry_at`` to decide when to try again.
     """
     return submit_answer(year, day, part, answer, session)
 
@@ -103,25 +118,25 @@ def get_private_leaderboard(
     """
     Retrieve a private leaderboard for a given year.
 
-    Private leaderboards allow groups to track each other's progress. This
-    function fetches the leaderboard’s current state and optionally formats it
-    as a Python object, CSV or JSON string, or a human-readable representation.
-    You can provide either a session token (full access) or just a view key
-    (read-only share link).
+    Use a session cookie with access to the board or the board’s read-only
+    view key. The default output is a structured leaderboard model.
 
     Parameters
     ----------
-    year:
+    year
         The event year.
-    session:
-        A session token. Required only when ``view_key`` is not provided.
-    board_id:
+    board_id
         The numeric ID of the private leaderboard.
-    view_key:
+    session
+        A session token. If omitted and no view key is provided, the value
+        of ``AOC_SESSION`` is used.
+    view_key
         The read-only “share code” for the leaderboard. When present, a session
         token is optional.
-    fmt:
-        The desired output format (``MODEL`` | ``CSV`` | ``JSON`` | ``TABLE``).
+    fmt
+        ``MODEL`` returns a Leaderboard, ``TABLE`` returns a Rich table,
+        ``JSON`` preserves the Advent of Code payload, and ``CSV`` produces
+        one summary row per member.
 
     Returns
     -------
@@ -134,11 +149,15 @@ def get_private_leaderboard(
     MissingSessionTokenError
         If no session token is available and no view key is provided.
     LeaderboardFetchError
-        If the leaderboard cannot be retrieved.
+        If fetching, decoding, validating, or reading the cache fails.
+    ValueError
+        If the year predates Advent of Code, the board ID is nonpositive,
+        or the output format is unsupported.
 
     Notes
     -----
-    - The returned structure depends on ``OutputFormat``.
+    Responses are cached for 15 minutes per event, board, and credential.
+    When a view key is provided, it determines the cache scope.
     """
     if year < 2015:
         raise ValueError(f"Invalid year {year!r}. Advent of Code started in 2015.")
@@ -162,11 +181,11 @@ def get_user_status(
 
     Parameters
     ----------
-    year:
+    year
         The event year.
-    session:
+    session
         A session token. If omitted, ``AOC_SESSION`` will be used.
-    fmt:
+    fmt
         Output format: ``MODEL`` for Pydantic models, ``JSON`` for a JSON
         string, or ``TABLE`` for a Rich-rendered status table.
 
@@ -179,10 +198,14 @@ def get_user_status(
     ------
     MissingSessionTokenError
         If no session token can be resolved.
+    StatusFetchError
+        If the event page cannot be fetched, authenticated, or parsed.
+    ValueError
+        If the year is outside the supported range or the format is unsupported.
 
     Notes
     -----
-    - Status is parsed directly from the calendar HTML on the event page.
-    - Some features (e.g., star colors) may vary between years.
+    The total star count comes from the account header on the event page.
+    Use ``days`` to inspect stars earned on individual puzzles in the event.
     """
     return get_status(year, session, fmt)

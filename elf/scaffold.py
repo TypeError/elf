@@ -14,6 +14,7 @@ def render_day_template(year: int, day: int) -> str:
     except ValueError as exc:
         raise TemplateCreationError(str(exc)) from exc
 
+    # Load the packaged template so this also works from an installed wheel.
     template = files("elf").joinpath(_TEMPLATE).read_text(encoding="utf-8")
     return template.replace("YEAR = 2025", f"YEAR = {year}", 1).replace(
         "DAY = 1", f"DAY = {day}", 1
@@ -27,6 +28,7 @@ def create_day_template(year: int, day: int, output: Path | None = None) -> Path
 
     try:
         destination.parent.mkdir(parents=True, exist_ok=True)
+        # Exclusive creation protects a file created since the command started.
         with destination.open("x", encoding="utf-8", newline="\n") as template_file:
             template_file.write(source)
     except FileExistsError as exc:

@@ -17,6 +17,7 @@ if type(PART) is not int or PART not in (1, 2):
     raise ValueError("PART must be 1 or 2")
 
 # %% Load Input
+# Loading new input invalidates answers left in the interactive session.
 part1_answer = part2_answer = None
 input_key = parsed_key = answer_key = None
 
@@ -31,13 +32,14 @@ input_key = (YEAR, DAY, USE_SAMPLE)
 part1_answer = part2_answer = None
 parsed_key = answer_key = None
 
+# Replace this with any parsing the puzzle needs.
 data = lines
 parsed_key = input_key
 
 # %% Part 1
 if PART == 1 and parsed_key == (YEAR, DAY, USE_SAMPLE):
     part1_answer = answer_key = None
-    part1_answer = None
+    part1_answer = None  # Replace with your Part 1 result.
     if part1_answer is not None:
         answer_key = (*parsed_key, 1)
         print("Part 1:", part1_answer)
@@ -45,12 +47,13 @@ if PART == 1 and parsed_key == (YEAR, DAY, USE_SAMPLE):
 # %% Part 2
 if PART == 2 and parsed_key == (YEAR, DAY, USE_SAMPLE):
     part2_answer = answer_key = None
-    part2_answer = None
+    part2_answer = None  # Replace with your Part 2 result.
     if part2_answer is not None:
         answer_key = (*parsed_key, 2)
         print("Part 2:", part2_answer)
 
 # %% Submit
+# The answer must come from real input for the current puzzle and part.
 if (
     SUBMIT is True
     and USE_SAMPLE is False

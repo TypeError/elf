@@ -8,7 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 
 class StarCompletion(BaseModel):
-    """Single star completion (per day/part)."""
+    """Completion of one part of a puzzle by a leaderboard member."""
 
     model_config = ConfigDict(extra="ignore")
 
@@ -23,7 +23,23 @@ class StarCompletion(BaseModel):
 
 
 class Member(BaseModel):
-    """A single leaderboard member."""
+    """One participant on a private leaderboard.
+
+    Attributes
+    ----------
+    id
+        Numeric Advent of Code member ID.
+    name
+        Display name, or None for an anonymous member.
+    last_star_ts
+        Unix timestamp of the most recent star, or zero if there are no stars.
+    stars
+        Number of stars earned in this event.
+    local_score
+        Points awarded on this private leaderboard.
+    completion_day_level
+        Star completions keyed by puzzle day and then part.
+    """
 
     model_config = ConfigDict(extra="ignore")
 
@@ -39,7 +55,22 @@ class Member(BaseModel):
 
 
 class Leaderboard(BaseModel):
-    """Top-level Advent of Code leaderboard object."""
+    """Private leaderboard and its members for one Advent of Code event.
+
+    Attributes
+    ----------
+    num_days
+        Number of puzzle days reported for the event.
+    event
+        Event year as a string, as supplied by Advent of Code.
+    day1_ts
+        Unix timestamp for the first puzzle unlock.
+    owner_id
+        Advent of Code member ID of the board owner.
+    members
+        Members keyed by numeric ID. Each member's completions are keyed by
+        puzzle day and then part.
+    """
 
     model_config = ConfigDict(extra="ignore")
 
@@ -47,11 +78,18 @@ class Leaderboard(BaseModel):
     event: str
     day1_ts: int
     owner_id: int
-    # member_id -> Member (keys in JSON are numeric strings; parsed as ints)
     members: dict[int, Member]
 
 
 class SubmissionStatus(StrEnum):
+    """Outcomes used in submission results and cached guess history.
+
+    CORRECT records a correct answer. COMPLETED indicates that the part was
+    already solved. INCORRECT, TOO_HIGH, and TOO_LOW describe rejected guesses.
+    WAIT indicates a cooldown. UNKNOWN indicates an unrecognized response or,
+    within the local guardrail, insufficient information to block a guess.
+    """
+
     CORRECT = auto()
     INCORRECT = auto()
     TOO_HIGH = auto()
@@ -63,7 +101,25 @@ class SubmissionStatus(StrEnum):
 
 @dataclass(frozen=True, slots=True)
 class SubmissionResult:
-    """Outcome of an answer attempt, including a cooldown deadline when applicable."""
+    """Outcome of an answer attempt or a local submission guardrail.
+
+    Attributes
+    ----------
+    guess
+        The requested answer after stripping surrounding whitespace from strings.
+    result
+        The Advent of Code outcome or the status inferred from guess history.
+    message
+        Human-readable text describing the outcome.
+    is_correct
+        True for a correct answer, including a cached correct answer.
+        An already completed part has its own result status.
+    is_cached
+        True when local history supplied the result without a submission.
+    retry_at
+        Earliest retry time for a cooldown. Elf estimates 60 seconds when the
+        server does not supply a recognizable duration.
+    """
 
     guess: int | str
     result: SubmissionStatus
@@ -72,7 +128,8 @@ class SubmissionResult:
     is_cached: bool
     retry_at: datetime | None = None
 
-    def __repr__(self):
+    def __repr__(self) -> str:
+        """Show the guess, outcome, cache flag, and retry deadline."""
         return (
             f"SubmissionResult(\n"
             f"  guess={self.guess!r},\n"
@@ -112,6 +169,13 @@ class UnlockStatus:
 
 
 class OutputFormat(str, Enum):
+    """Output formats for status and leaderboard queries.
+
+    MODEL returns a Pydantic model, TABLE returns a Rich table, and JSON
+    returns a JSON string. CSV returns one summary row per leaderboard member
+    and is available only for leaderboards.
+    """
+
     MODEL = "model"
     TABLE = "table"
     JSON = "json"
@@ -125,6 +189,22 @@ class OpenKind(str, Enum):
 
 
 class DayStatus(BaseModel):
+    """Calendar entry for one puzzle day.
+
+    Attributes
+    ----------
+    day
+        Day of December.
+    stars
+        Number of earned stars for this puzzle, from zero to two.
+    href
+        Puzzle link from the calendar, empty when no link was provided.
+    aria_label
+        Accessibility label from the calendar, or an empty string.
+    is_locked
+        True when the calendar shows the puzzle as unavailable.
+    """
+
     day: int = Field(..., ge=1, le=31)
     stars: int = Field(..., ge=0, le=2)
     href: str
@@ -132,13 +212,30 @@ class DayStatus(BaseModel):
     is_locked: bool = False
 
     model_config = {
-        "frozen": True,  # makes objects hashable/immutable
-        "extra": "forbid",  # catch unexpected fields
+        "frozen": True,
+        "extra": "forbid",
         "populate_by_name": True,
     }
 
 
 class YearStatus(BaseModel):
+    """Advent of Code calendar and account summary for an event page.
+
+    Attributes
+    ----------
+    year
+        Event year shown on the page.
+    username
+        Display name from the account header.
+    is_supporter
+        Whether the account header shows an AoC++ supporter badge.
+    total_stars
+        Star count displayed in the account header. Sum the stars in
+        ``days`` to calculate the total for the selected event.
+    days
+        Calendar entries in ascending day order when fetched by elf.
+    """
+
     year: int = Field(..., ge=2015)
     username: str
     is_supporter: bool

@@ -40,6 +40,7 @@ def get_cache_dir() -> Path:
 
 def _credential_fingerprint(kind: str, credential: str) -> str:
     """Return a stable cache identifier without exposing a credential."""
+    # Separate session cookies from view keys even when their text matches.
     value = f"elf-cache-v2\0{kind}\0{credential}".encode()
     return hashlib.sha256(value).hexdigest()[:24]
 
@@ -96,6 +97,8 @@ def migrate_legacy_cache_file(legacy_file: Path, scoped_file: Path) -> bool:
     except ValueError:
         claim = scoped_file.as_posix()
 
+    # Record ownership before copying so the same account can finish an
+    # interrupted migration while another account cannot claim the file.
     try:
         _ensure_private_directory(marker_file.parent)
         marker_descriptor = os.open(
@@ -130,6 +133,7 @@ def atomic_write_bytes(path: Path, content: bytes) -> None:
     """Atomically replace a cache file, avoiding partial writes on interruption."""
     _ensure_private_directory(path.parent)
 
+    # Use the same directory so the final replacement stays on one filesystem.
     file_descriptor, temporary_name = tempfile.mkstemp(
         dir=path.parent,
         prefix=f".{path.name}.",
@@ -158,7 +162,11 @@ def cache_file_lock(
     stale_after: float = 120.0,
     poll_interval: float = 0.05,
 ) -> Iterator[None]:
-    """Hold a cross-process lease while reading and replacing a cache file."""
+    """Hold a cross-process lease while reading and replacing a cache file.
+
+    The expiry is measured from the lock file's last write. Callers should
+    allow enough time for their operation to finish before the lease expires.
+    """
     lock_file = cache_file.with_name(f".{cache_file.name}.lock")
     _ensure_private_directory(lock_file.parent)
     deadline = time.monotonic() + timeout
@@ -201,6 +209,7 @@ def cache_file_lock(
         try:
             current_stat = lock_file.stat()
             current_identity = (current_stat.st_dev, current_stat.st_ino)
+            # An expired lease may have been replaced by another process.
             if current_identity == lock_identity:
                 lock_file.unlink(missing_ok=True)
         except OSError:

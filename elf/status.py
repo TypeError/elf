@@ -14,6 +14,7 @@ from .utils import current_aoc_year, handle_http_errors, resolve_session
 
 
 def get_status(year: int, session: str | None, fmt: OutputFormat) -> YearStatus | str | Table:
+    """Fetch the signed-in event calendar and format the parsed progress."""
     if fmt == OutputFormat.CSV:
         raise ValueError("CSV output is only supported for private leaderboards.")
 
@@ -83,7 +84,6 @@ def _parse_total_stars(user_div: Tag) -> int:
         return 0
 
     text = star_span.get_text(strip=True)  # "11*"
-    # strip trailing '*' and anything non-digit
     m = re.search(r"(\d+)", text)
     return int(m.group(1)) if m else 0
 
@@ -95,7 +95,7 @@ def _parse_username_and_supporter(user_div: Tag) -> tuple[str, bool]:
         cak <a ... class="supporter-badge">...</a> <span class="star-count">11*</span>
       </div>
     """
-    # first text node is the username
+    # Direct text avoids including the supporter badge or the star count.
     username = ""
     for child in user_div.contents:
         if isinstance(child, str):
@@ -177,9 +177,9 @@ def _parse_day_status(element: Tag, *, is_locked: bool) -> DayStatus | None:
 
 
 def parse_year_status(html: str) -> YearStatus:
+    """Parse the account header and numbered day entries from event HTML."""
     soup = BeautifulSoup(html, "html.parser")
 
-    # ---- Header: username, supporter flag, total stars ----
     user_div = soup.select_one("header .user")
     if not user_div:
         raise ValueError("Could not find user info in header")
@@ -187,13 +187,11 @@ def parse_year_status(html: str) -> YearStatus:
     username, is_supporter = _parse_username_and_supporter(user_div)
     total_stars = _parse_total_stars(user_div)
 
-    # ---- Year ----
     year_a = soup.select_one("h1.title-event a")
     if not year_a:
         raise ValueError("Could not find year in header")
     year = int(year_a.get_text(strip=True))
 
-    # ---- Calendar days ----
     calendar = soup.select_one("pre.calendar")
     if not calendar:
         raise ValueError("Could not find calendar <pre>")
@@ -211,7 +209,6 @@ def parse_year_status(html: str) -> YearStatus:
         if day_status:
             day_statuses.append(day_status)
 
-    # Sort by day number to be safe
     day_statuses.sort(key=lambda d: d.day)
 
     return YearStatus(
@@ -256,9 +253,7 @@ def build_year_status_table(status: YearStatus) -> Table:
 
 
 def parse_login_state(html: str) -> bool:
-    """
-    Returns True if user is logged in.
-    """
+    """Recognize a signed-in page from its settings and login links."""
     has_login = "/auth/login" in html
     has_settings = "/settings" in html
 

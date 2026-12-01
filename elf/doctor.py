@@ -59,6 +59,7 @@ def run_doctor(*, now: datetime | None = None) -> DoctorReport:
 
 
 def format_doctor_report(report: DoctorReport) -> Table:
+    """Render diagnostics with literal details and color-coded statuses."""
     table = Table(title="Elf doctor", show_lines=False)
     table.add_column("Check", style="cyan", no_wrap=True)
     table.add_column("Status", no_wrap=True)
@@ -109,6 +110,7 @@ def _cache_check(cache_dir: Path) -> DoctorCheck:
     probe = cache_dir / f".doctor-{secrets.token_hex(8)}"
     try:
         cache_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+        # Create a file to verify actual write access for this process.
         descriptor, probe_name = tempfile.mkstemp(
             dir=cache_dir,
             prefix=probe.name,

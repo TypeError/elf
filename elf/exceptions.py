@@ -53,7 +53,19 @@ class MissingSessionTokenError(ElfError):
 
 
 class PuzzleLockedError(ElfError):
-    """Raised when a puzzle has not yet unlocked in AoC time."""
+    """Raised when a puzzle has yet to unlock in America/New_York.
+
+    Attributes
+    ----------
+    year
+        Event year.
+    day
+        Puzzle day in December.
+    now
+        Time of the unlock check in America/New_York.
+    unlock_time
+        Scheduled puzzle unlock in America/New_York.
+    """
 
     def __init__(self, year: int, day: int, now, unlock_time) -> None:
         self.year = year
