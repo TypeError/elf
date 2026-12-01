@@ -1,6 +1,6 @@
 # https://posit-dev.github.io/great-docs/user-guide/configuration.html
 parser: numpy
-dynamic: true
+dynamic: false
 site_url: "https://typeerror.com/elf/"
 
 authors:
@@ -30,6 +30,28 @@ reference:
       - YearStatus
       - Leaderboard
       - OutputFormat
+
+  - title: Puzzle helpers
+    contents:
+      - helpers.parse_input
+      - helpers.read_input
+      - helpers.timer
+
+  - title: Submission and leaderboard models
+    contents:
+      - models.SubmissionStatus
+      - models.Member
+      - models.StarCompletion
+
+  - title: Exceptions
+    contents:
+      - exceptions.ElfError
+      - exceptions.MissingSessionTokenError
+      - exceptions.PuzzleLockedError
+      - exceptions.InputFetchError
+      - exceptions.SubmissionError
+      - exceptions.LeaderboardFetchError
+      - exceptions.StatusFetchError
 
 seo:
   canonical:
