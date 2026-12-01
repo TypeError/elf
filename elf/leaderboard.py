@@ -66,7 +66,7 @@ def get_leaderboard(
 
     if payload is None:
         try:
-            with cache_file_lock(cache_file, timeout=60.0, stale_after=120.0):
+            with cache_file_lock(cache_file, timeout=60.0):
                 # Another process may have refreshed the cache while we waited.
                 payload = _read_fresh_cache(cache_file)
                 if payload is None:
