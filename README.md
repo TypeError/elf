@@ -346,7 +346,7 @@ do not fail the command; cache-access errors return exit code `1`.
 - Guess history stored under: `<cache>/accounts/<fingerprint>/<year>/<day>/guesses.csv`
 - Private leaderboard JSON is scoped by event, board ID, and account/view-key fingerprint and cached for at least 15 minutes
 - New cache files use private permissions where supported and are replaced atomically to avoid partial files after interruption
-- Cross-process lock files prevent concurrent leaderboard refreshes and lost guess-history writes; abandoned locks expire safely
+- Operating-system locks serialize leaderboard refreshes and guess-history writes. A process exit releases its locks automatically. Finish any running elf 1.2.0 commands before using 1.2.1 against the same cache.
 - Duplicate/high/low guesses are short‑circuited locally when possible
 - Cooldown responses retain AoC's server-provided retry deadline; historical entries without one use a 60-second fallback
 - Guardrails rely on your local guess history only (new machines/cleared cache = fresh)
@@ -408,7 +408,7 @@ Set `PART` to `1` or `2` in **Setup**. To try an example, paste it into `sample`
 
 For a real submission, set `USE_SAMPLE = False`, rerun **Setup** through the selected part, and inspect the answer. Set `SUBMIT = True` in the console, then run **Submit**. The file also runs with `python 2025/day01.py` and defaults to submission off.
 
-If your Advent of Code session changes, rerun from **Load Input** through the selected part before submitting. The template checks that the session used to load the input matches the session used to submit the answer.
+If your Advent of Code session changes, rerun from **Load Input** through the selected part before submitting. The template checks that the session used to load the input matches the session used to submit the answer. Each submission requires a fresh opt-in.
 
 ### Puzzle Helpers
 
