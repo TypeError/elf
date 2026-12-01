@@ -293,7 +293,7 @@ authors:
 # --------
 # : index - (default) separate homepage from the README / index source
 # : user_guide - the first user-guide page becomes the landing page
-# homepage: index
+homepage: user_guide
 
 # User Guide
 # ----------
