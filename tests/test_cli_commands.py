@@ -1,8 +1,10 @@
 import csv
 import io
 import json
+import webbrowser
 from pathlib import Path
 
+import pytest
 from typer.testing import CliRunner
 
 from elf.cli import app
@@ -178,12 +180,31 @@ def test_guesses_cmd_invokes_reader(monkeypatch):
 
 
 def test_open_cmd_prints_message(monkeypatch):
-    monkeypatch.setattr("elf.cli.open_page", lambda year, day, kind: "opened")
+    urls = []
+    monkeypatch.setattr(webbrowser, "open_new_tab", lambda url: urls.append(url) or True)
 
     result = runner.invoke(app, ["open", "2024", "1", "--kind", "input"])
 
     assert result.exit_code == 0
-    assert "opened" in result.stdout
+    assert "Opened input page" in result.stdout
+    assert urls == ["https://adventofcode.com/2024/day/1/input"]
+
+
+@pytest.mark.parametrize("error", [None, webbrowser.Error("browser unavailable")])
+def test_open_cmd_reports_browser_launch_failure(monkeypatch, error):
+    def fail_launch(url):
+        if error is not None:
+            raise error
+        return False
+
+    monkeypatch.setattr(webbrowser, "open_new_tab", fail_launch)
+
+    result = runner.invoke(app, ["open", "2024", "1", "--kind", "input"])
+
+    assert result.exit_code == 1
+    assert result.stdout == ""
+    assert "Could not open the browser" in result.stderr
+    assert "https://adventofcode.com/2024/day/1/input" in result.stderr
 
 
 def test_new_cmd_creates_template_and_refuses_overwrite(monkeypatch, tmp_path):
