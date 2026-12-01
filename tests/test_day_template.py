@@ -22,7 +22,8 @@ CELL_MARKERS = [
 
 def _mock_template_api(monkeypatch):
     submissions = []
-    monkeypatch.setattr(elf, "get_puzzle_input", lambda year, day: "10\n20\n")
+    monkeypatch.setenv("AOC_SESSION", "account-a")
+    monkeypatch.setattr(elf, "get_puzzle_input", lambda year, day, *, session: "10\n20\n")
     monkeypatch.setattr(
         elf,
         "submit_puzzle_answer",
@@ -101,7 +102,9 @@ def test_rendered_template_runs_only_selected_part(
     assert namespace["lines"] == namespace["data"] == ["10", "20"]
     assert namespace[f"part{part}_answer"] == expected_answer
     assert namespace[f"part{3 - part}_answer"] is None
-    assert submissions == ([((2026, 1, part, expected_answer), {})] if submit else [])
+    assert submissions == (
+        [((2026, 1, part, expected_answer), {"session": "account-a"})] if submit else []
+    )
     assert capsys.readouterr().out == expected_output
 
 
@@ -135,8 +138,8 @@ def test_template_cells_track_input_and_selected_part(monkeypatch, capsys):
     submissions = _mock_template_api(monkeypatch)
     fetches = []
 
-    def fetch(year, day):
-        fetches.append((year, day))
+    def fetch(year, day, *, session):
+        fetches.append((year, day, session))
         return "10\n20\n"
 
     monkeypatch.setattr(elf, "get_puzzle_input", fetch)
@@ -164,8 +167,8 @@ def test_template_cells_track_input_and_selected_part(monkeypatch, capsys):
     assert submissions == []
 
     run("Submit")
-    assert fetches == [(2026, 1)]
-    assert submissions == [((2026, 1, 2, 2), {})]
+    assert fetches == [(2026, 1, "account-a")]
+    assert submissions == [((2026, 1, 2, 2), {"session": "account-a"})]
     assert capsys.readouterr().out == "Part 2: 2\nNone\n"
 
 
@@ -177,7 +180,7 @@ def test_failed_reload_or_reparse_invalidates_answers(monkeypatch, failed_cell):
     run("Load Input", "Parse Input", "Part 1")
     namespace.update(SUBMIT=True, lines=["invalid integer"])
 
-    def fail_fetch(year, day):
+    def fail_fetch(year, day, *, session):
         raise ValueError("Input unavailable")
 
     namespace["get_puzzle_input"] = fail_fetch
@@ -188,6 +191,25 @@ def test_failed_reload_or_reparse_invalidates_answers(monkeypatch, failed_cell):
     assert namespace["part1_answer"] is None
     assert namespace["part2_answer"] is None
     assert submissions == []
+
+
+def test_template_requires_reloaded_input_after_account_switch(monkeypatch, capsys):
+    submissions = _mock_template_api(monkeypatch)
+    inputs = {"account-a": "10\n20\n", "account-b": "30\n"}
+    monkeypatch.setattr(elf, "get_puzzle_input", lambda year, day, *, session: inputs[session])
+    run, namespace = _run_cells(_implemented_source())
+    namespace.update(PART=2, SUBMIT=True)
+    run("Load Input", "Parse Input", "Part 2")
+
+    monkeypatch.setenv("AOC_SESSION", "account-b")
+    run("Submit")
+
+    assert submissions == []
+    assert "Rerun from Load Input" in capsys.readouterr().out
+
+    run("Load Input", "Parse Input", "Part 2", "Submit")
+    assert submissions == [((2026, 1, 2, 1), {"session": "account-b"})]
+    assert "_session" not in namespace
 
 
 def test_importing_template_never_submits_answers(monkeypatch, capsys):
