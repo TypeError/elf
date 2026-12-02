@@ -5,6 +5,7 @@ import json
 from rich.table import Table
 
 from elf import OutputFormat, get_private_leaderboard
+from elf.cache import atomic_write_text, get_cache_leaderboard_file
 from elf.leaderboard import format_leaderboard_as_csv
 from elf.models import Leaderboard
 
@@ -115,9 +116,11 @@ def test_empty_leaderboard_csv_contains_stable_header():
     assert rows == []
 
 
-def test_public_api_returns_csv_and_unchanged_other_formats(monkeypatch):
+def test_public_api_returns_csv_and_unchanged_other_formats(monkeypatch, tmp_path):
     payload = _payload()
-    monkeypatch.setattr("elf.leaderboard._read_fresh_cache", lambda _path: payload)
+    monkeypatch.setenv("ELF_CACHE_DIR", str(tmp_path))
+    path = get_cache_leaderboard_file(2025, 123456, session_token="session", view_key=None)
+    atomic_write_text(path, json.dumps(payload))
 
     csv_output = get_private_leaderboard(
         2025,

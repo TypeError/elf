@@ -1,6 +1,7 @@
 import json
 import os
 import time
+import traceback
 from concurrent.futures import ThreadPoolExecutor
 
 import httpx
@@ -110,3 +111,35 @@ def test_concurrent_leaderboard_reads_share_one_refresh(monkeypatch, tmp_path):
 
     assert all(result.members[1].name == "Elf" for result in results)
     assert _FakeClient.calls == 1
+
+
+def test_view_key_uses_only_share_authorization(monkeypatch, tmp_path):
+    monkeypatch.setenv("ELF_CACHE_DIR", str(tmp_path))
+    monkeypatch.setenv("AOC_SESSION", "ambient-cookie")
+    sessions = []
+
+    class RecordingClient(_FakeClient):
+        def fetch_leaderboard(self, year, board_id, view_key):
+            sessions.append(self.session_token)
+            assert view_key == "example-key"
+            return super().fetch_leaderboard(year, board_id, view_key)
+
+    monkeypatch.setattr("elf.leaderboard.AOCClient", RecordingClient)
+    for board, session in [(1, None), (2, "explicit-cookie")]:
+        get_leaderboard(2025, session, board, "example-key")
+    assert sessions == [None, None]
+
+
+def test_view_key_absent_from_error_traceback(monkeypatch, tmp_path):
+    monkeypatch.setenv("ELF_CACHE_DIR", str(tmp_path))
+
+    class ForbiddenClient(_FakeClient):
+        def fetch_leaderboard(self, year, board_id, view_key):
+            request = httpx.Request("GET", "https://example.test/", params={"view_key": view_key})
+            return httpx.Response(403, request=request)
+
+    monkeypatch.setattr("elf.leaderboard.AOCClient", ForbiddenClient)
+    key = "private-example"
+    with pytest.raises(LeaderboardFetchError, match="403") as error:
+        get_leaderboard(2025, None, 1, key)
+    assert "private-example" not in "".join(traceback.format_exception(error.value))

@@ -4,6 +4,7 @@ import time
 import pytest
 from rich.console import Console
 
+from elf.cache import atomic_write_text, get_cache_leaderboard_file
 from elf.leaderboard import (
     _first_star_timestamp,
     _format_utc_timestamp,
@@ -132,9 +133,11 @@ def test_timestamp_formatting_is_utc_regardless_of_machine_timezone(monkeypatch)
         assert _format_utc_timestamp(1764565800) == "2025-12-01 05:10:00"
 
 
-def test_json_and_model_outputs_are_unchanged(monkeypatch):
+def test_json_and_model_outputs_are_unchanged(monkeypatch, tmp_path):
     payload = _leaderboard_payload()
-    monkeypatch.setattr("elf.leaderboard._read_fresh_cache", lambda _path: payload)
+    monkeypatch.setenv("ELF_CACHE_DIR", str(tmp_path))
+    path = get_cache_leaderboard_file(2025, 1, session_token="session", view_key=None)
+    atomic_write_text(path, json.dumps(payload))
 
     json_output = get_leaderboard(2025, "session", 1, None, OutputFormat.JSON)
     model_output = get_leaderboard(2025, "session", 1, None, OutputFormat.MODEL)
