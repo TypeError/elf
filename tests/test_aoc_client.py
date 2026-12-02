@@ -83,3 +83,18 @@ def test_injected_http_client_is_not_closed(monkeypatch):
 
     assert transport.is_closed is False
     transport.close()
+
+
+def test_submission_does_not_follow_a_redirect():
+    requests = []
+
+    def respond(request):
+        requests.append(request)
+        return httpx.Response(307, headers={"Location": "/other"})
+
+    with httpx.Client(transport=httpx.MockTransport(respond), follow_redirects=True) as transport:
+        response = AOCClient("test-cookie", http_client=transport).submit_answer(2016, 1, "0", 1)
+
+    assert response.status_code == 307
+    assert len(requests) == 1
+    assert requests[0].method == "POST"

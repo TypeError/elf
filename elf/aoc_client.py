@@ -77,11 +77,17 @@ class AOCClient:
 
     def _get(self, path: str, params: dict[str, str] | None = None) -> httpx.Response:
         cookies = {"session": self.session_token} if self.session_token else None
-        return self._client.get(f"{self.base_url}{path}", params=params, cookies=cookies)
+        request = self._client.build_request(
+            "GET", f"{self.base_url}{path}", params=params, cookies=cookies
+        )
+        return self._client.send(request)
 
     def _post(self, path: str, data: dict[str, str]) -> httpx.Response:
         cookies = {"session": self.session_token} if self.session_token else None
-        return self._client.post(f"{self.base_url}{path}", data=data, cookies=cookies)
+        request = self._client.build_request(
+            "POST", f"{self.base_url}{path}", data=data, cookies=cookies
+        )
+        return self._client.send(request, follow_redirects=False)
 
     def _get_with_retries(
         self,
