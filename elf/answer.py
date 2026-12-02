@@ -3,6 +3,7 @@ import io
 import re
 import warnings
 from datetime import UTC, datetime, timedelta
+from email.utils import parsedate_to_datetime
 from enum import Enum, auto
 from html.parser import HTMLParser
 
@@ -137,9 +138,6 @@ def submit_answer(
     if level not in (1, 2):
         raise ValueError(f"Invalid level {level!r}. Puzzle parts are 1 or 2.")
 
-    if isinstance(answer, str) and not answer.strip():
-        raise ValueError("Answer cannot be empty.")
-
     if year >= current_aoc_year():
         status = get_unlock_status(year, day)
         if not status.unlocked:
@@ -154,17 +152,18 @@ def submit_answer(
 
     legacy_cache_file = get_cache_guess_file(year, day)
     cache_file = get_cache_guess_file(year, day, session_token)
-    try:
-        migrate_legacy_cache_file(legacy_cache_file, cache_file)
-    except OSError as exc:
-        raise SubmissionError(f"Failed to migrate guess cache at {legacy_cache_file}.") from exc
-
     # Serialize the cache check and submission for this account and puzzle. This
     # prevents two elf processes from both submitting before either records the
     # result. Guess-cache writes use their own shorter-lived lock.
     submission_lock = cache_file.with_name(f"{cache_file.name}.submission")
     try:
         with cache_file_lock(submission_lock, timeout=30.0):
+            try:
+                migrate_legacy_cache_file(legacy_cache_file, cache_file)
+            except OSError as exc:
+                raise SubmissionError(
+                    f"Failed to migrate guess cache at {legacy_cache_file}."
+                ) from exc
             if cache_file.exists():
                 cached = check_cached_guesses(
                     year=year,
@@ -231,7 +230,7 @@ def submit_to_aoc(
     if 500 <= response.status_code < 600:
         raise SubmissionError(f"Server error from Advent of Code (HTTP {response.status_code}).")
 
-    if response.status_code != 200:
+    if response.status_code not in (200, 429):
         raise SubmissionError(f"Unexpected HTTP status {response.status_code} from Advent of Code.")
 
     if looks_like_login_content(response.text):
@@ -245,7 +244,11 @@ def submit_to_aoc(
     parser.feed(response.text)
     content = parser.text()
 
-    message_type = classify_message(content)
+    message_type = (
+        AocMessageType.RECENT_SUBMISSION
+        if response.status_code == 429
+        else classify_message(content)
+    )
     retry_at: datetime | None = None
     match message_type:
         case AocMessageType.EMPTY:
@@ -262,7 +265,11 @@ def submit_to_aoc(
             status = SubmissionStatus.TOO_LOW
         case AocMessageType.RECENT_SUBMISSION:
             status = SubmissionStatus.WAIT
-            retry_at = _parse_wait_retry_at(content) or datetime.now(UTC) + WAIT_CACHE_TTL
+            retry_at = (
+                _retry_after_header(response)
+                or _parse_wait_retry_at(content)
+                or datetime.now(UTC) + WAIT_CACHE_TTL
+            )
             message = _wait_message(retry_at, cached=False)
         case AocMessageType.WRONG_LEVEL:
             # AoC has not judged this answer. The same guess may be valid
@@ -507,6 +514,19 @@ def _updated_guess_cache(existing: str, row: dict[str, object]) -> str:
     writer.writerows(existing_rows)
     writer.writerow(row)
     return buffer.getvalue()
+
+
+def _retry_after_header(response: httpx.Response) -> datetime | None:
+    value = response.headers.get("Retry-After", "").strip()
+    if not value:
+        return None
+    try:
+        if value.isascii() and value.isdigit():
+            return datetime.now(UTC) + timedelta(seconds=int(value))
+        deadline = parsedate_to_datetime(value)
+        return deadline.astimezone(UTC) if deadline.tzinfo else deadline.replace(tzinfo=UTC)
+    except (ValueError, OverflowError, TypeError):
+        return None
 
 
 def _parse_wait_retry_at(content: str, *, now: datetime | None = None) -> datetime | None:
