@@ -148,3 +148,32 @@ def test_wait_response_persists_server_retry_deadline(monkeypatch, tmp_path):
     assert result.retry_at.strftime("%Y-%m-%d %H:%M:%S UTC") in result.message
     [guess] = read_guesses(2025, 1, session_token="account")
     assert guess.retry_at == result.retry_at
+
+
+@pytest.mark.parametrize("header", ["120", "Wed, 31 Dec 2098 00:00:00 GMT", "invalid"])
+def test_rate_limit_blocks_subsequent_submission(monkeypatch, tmp_path, header):
+    monkeypatch.setenv("ELF_CACHE_DIR", str(tmp_path))
+    monkeypatch.setattr("elf.answer.AOCClient", _FakeSubmissionClient)
+    _FakeSubmissionClient.response = httpx.Response(429, headers={"Retry-After": header})
+    before = datetime.now(UTC)
+    first = submit_answer(2016, 1, 1, "42", "account")
+    assert first.result is SubmissionStatus.WAIT
+    assert first.retry_at is not None
+    if header.isdigit():
+        assert (
+            before + timedelta(seconds=120)
+            <= first.retry_at
+            <= datetime.now(UTC) + timedelta(seconds=120)
+        )
+    elif header == "invalid":
+        assert (
+            before + timedelta(minutes=1)
+            <= first.retry_at
+            <= datetime.now(UTC) + timedelta(minutes=1)
+        )
+    else:
+        assert first.retry_at == datetime(2098, 12, 31, tzinfo=UTC)
+
+    _FakeSubmissionClient.response = AssertionError("unexpected second HTTP request")
+    second = submit_answer(2016, 1, 1, "43", "account")
+    assert second.is_cached and second.retry_at == first.retry_at
