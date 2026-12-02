@@ -276,6 +276,8 @@ Supports:
 - **json:** raw JSON
 - **model:** structured Pydantic model
 
+With a view key, elf sends the key alone, even when a session cookie is configured. The upstream API takes the key in the query string, so keep HTTP client request logs private.
+
 Leaderboard JSON is cached for 15 minutes, matching Advent of Code's minimum request interval. Cache entries are isolated by event, leaderboard ID, and a one-way fingerprint of the session cookie or view key.
 
 ### `elf status`
@@ -346,7 +348,7 @@ do not fail the command; cache-access errors return exit code `1`.
 - Guess history stored under: `<cache>/accounts/<fingerprint>/<year>/<day>/guesses.csv`
 - Private leaderboard JSON is scoped by event, board ID, and account/view-key fingerprint and cached for at least 15 minutes
 - New cache files use private permissions where supported and are replaced atomically to avoid partial files after interruption
-- Operating-system locks serialize leaderboard refreshes and guess-history writes. A process exit releases its locks automatically. Finish any running elf 1.2.0 commands before using 1.2.1 against the same cache.
+- Operating-system locks serialize input fetches, leaderboard refreshes, and guess-history writes for each cache entry. A process exit releases its locks automatically. Finish any running elf 1.2.0 commands before using 1.2.1 against the same cache.
 - Duplicate/high/low guesses are short‑circuited locally when possible
 - Cooldown responses retain AoC's server-provided retry deadline; historical entries without one use a 60-second fallback
 - Guardrails rely on your local guess history only (new machines/cleared cache = fresh)
@@ -393,30 +395,34 @@ print(status)
 
 ### Interactive Puzzle Template
 
-Create a solution file from elf's [interactive template](https://github.com/typeerror/elf/blob/main/elf/templates/day_template.py):
+Generate a daily file in your puzzle project with elf installed in its Python environment.
 
 ```sh
-elf new 2025 1
-elf new 2025 2 --output solutions/2025/day02.py
+elf new 2026 2
+elf new 2026 2 --output solutions/2026/day02.py
 ```
 
-By default, Elf creates `YEAR/dayDD.py`, creating parent directories as needed. It refuses to overwrite existing files.
+The default path is `YEAR/dayNN.py`. Elf creates parent directories and refuses to overwrite existing files.
 
-We recommend [Positron](https://positron.posit.co/download.html) for working through puzzles interactively. Open your puzzle project, select the Python interpreter where you installed elf, and run individual `# %%` cells. Use the Variables pane to inspect `raw`, `lines`, `data`, and your answers as you work.
+1. Open `2026/day02.py` in Positron or another cell-aware editor. In **Setup**, paste the example into `sample` and enter its expected answer in `SAMPLE_ANSWERS[1]`.
+2. Run **Setup** and **Part 1**. Edit the solution and rerun the part until the sample assertion passes. Inspect `data`, intermediate variables, and the printed answer as you work.
+3. Set `USE_SAMPLE = False`, rerun **Setup** and the selected part, and inspect the real answer. Uncomment the matching two-line block in **Submit**, execute it once, then comment it again.
+4. Switch to `PART = 2` and `USE_SAMPLE = True`, set `SAMPLE_ANSWERS[2]`, and repeat. Replace the inline example if Part 2 uses a different one.
 
-Set `PART` to `1` or `2` in **Setup**. To try an example, paste it into `sample` in **Load Input** and set `USE_SAMPLE = True`. Run **Setup** through the selected part.
-
-For a real submission, set `USE_SAMPLE = False`, rerun **Setup** through the selected part, and inspect the answer. Set `SUBMIT = True` in the console, then run **Submit**. The file also runs with `python 2025/day01.py` and defaults to submission off.
-
-If your Advent of Code session changes, rerun from **Load Input** through the selected part before submitting. The template checks that the session used to load the input matches the session used to submit the answer. Each submission requires a fresh opt-in.
+Rerun **Setup** and the selected part whenever you change the input, part, or authenticated account. You can also run the whole file with `python 2026/day02.py`. It prints only the selected part and works offline in sample mode.
 
 ### Puzzle Helpers
 
-`elf.helpers` includes some small utilities you can use in your own AoC solutions:
+Use `elf.helpers` when a puzzle mixes coordinates with text. For example, extract two positions and count the steps between them on an open grid.
 
 ```python
-from elf.helpers import parse_input, read_input, timer
+from elf.helpers import ints, manhattan
+
+r1, c1, r2, c2 = ints("from (-2, 3) to (1, 5)")
+assert manhattan((r1, c1), (r2, c2)) == 5
 ```
+
+The [Python puzzle cookbook](https://typeerror.com/elf/user-guide/puzzle-cookbook.html) covers parsing, collections, grids, graph search, mathematics, timing, and debugging with runnable examples. It also shows when to reach for `neighbors4`, `neighbors8`, `parse_input`, `read_input`, `md5`, and `timer`.
 
 ### Leaderboard Example
 
@@ -520,7 +526,7 @@ uv run mypy
 uv build
 ```
 
-GitHub Actions runs the full Python 3.11–3.14 suite on Linux, plus Python 3.14 smoke jobs on macOS and Windows. Tests block external network access, mock every Advent of Code interaction, and never fetch inputs or submit answers.
+GitHub Actions runs the full Python 3.11–3.14 test matrix on Ubuntu. Linting, formatting, and type checks run once per workflow. Tests block external network access, mock every Advent of Code interaction, and never fetch inputs or submit answers. Superseded runs are cancelled, and each test job has a five-minute limit.
 
 Alternatively, you can still run:
 

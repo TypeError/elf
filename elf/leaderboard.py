@@ -1,6 +1,5 @@
 import csv
 import json
-import os
 import time
 import warnings
 from datetime import UTC, datetime, timedelta
@@ -20,7 +19,7 @@ from .cache import (
     cache_file_lock,
     get_cache_leaderboard_file,
 )
-from .exceptions import LeaderboardFetchError, MissingSessionTokenError
+from .exceptions import LeaderboardFetchError
 from .models import Leaderboard, Member, OutputFormat
 from .utils import handle_http_errors, resolve_session
 
@@ -50,11 +49,8 @@ def get_leaderboard(
     if board_id <= 0:
         raise ValueError("Board ID must be a positive integer.")
 
-    session_token = (
-        resolve_session(session) if view_key is None else session or os.getenv("AOC_SESSION")
-    )
-    if not session_token and not view_key:
-        raise MissingSessionTokenError(env_var="AOC_SESSION")
+    # Authorize the request with the same credential used to scope its cache.
+    session_token = None if view_key else resolve_session(session)
 
     cache_file = get_cache_leaderboard_file(
         year,
@@ -62,15 +58,15 @@ def get_leaderboard(
         session_token=session_token,
         view_key=view_key,
     )
-    payload = _read_fresh_cache(cache_file)
+    entry = _read_fresh_cache(cache_file)
 
-    if payload is None:
+    if entry is None:
         try:
             with cache_file_lock(cache_file, timeout=60.0):
                 # Another process may have refreshed the cache while we waited.
-                payload = _read_fresh_cache(cache_file)
-                if payload is None:
-                    payload = _fetch_leaderboard_payload(
+                entry = _read_fresh_cache(cache_file)
+                if entry is None:
+                    entry = _fetch_leaderboard_payload(
                         year=year,
                         board_id=board_id,
                         session_token=session_token,
@@ -79,7 +75,7 @@ def get_leaderboard(
                     try:
                         atomic_write_text(
                             cache_file,
-                            json.dumps(payload, separators=(",", ":")),
+                            json.dumps(entry[0], separators=(",", ":")),
                         )
                     except OSError as exc:
                         warnings.warn(
@@ -92,7 +88,7 @@ def get_leaderboard(
                 "Timed out waiting for another elf process to refresh the leaderboard cache."
             ) from exc
 
-    leaderboard = _validate_leaderboard(payload)
+    payload, leaderboard = entry
 
     match fmt:
         case OutputFormat.MODEL:
@@ -114,7 +110,7 @@ def _fetch_leaderboard_payload(
     board_id: int,
     session_token: str | None,
     view_key: str | None,
-) -> dict[str, Any]:
+) -> tuple[dict[str, Any], Leaderboard]:
     """Fetch and decode a private leaderboard response."""
 
     try:
@@ -124,10 +120,10 @@ def _fetch_leaderboard_payload(
         raise LeaderboardFetchError(
             "Timed out while fetching leaderboard. Try again or check your network."
         ) from exc
-    except httpx.RequestError as exc:
+    except httpx.RequestError:
         raise LeaderboardFetchError(
-            f"Network error while connecting to Advent of Code: {exc}"
-        ) from exc
+            "Network error while fetching the private leaderboard."
+        ) from None
 
     handle_http_errors(
         response,
@@ -152,11 +148,10 @@ def _fetch_leaderboard_payload(
 
     if not isinstance(payload, dict):
         raise LeaderboardFetchError("Unexpected leaderboard schema from Advent of Code.")
-    _validate_leaderboard(payload)
-    return payload
+    return payload, _validate_leaderboard(payload)
 
 
-def _read_fresh_cache(cache_file: Path) -> dict[str, Any] | None:
+def _read_fresh_cache(cache_file: Path) -> tuple[dict[str, Any], Leaderboard] | None:
     """Return a valid cache entry within AoC's 15-minute request interval."""
     try:
         age_seconds = time.time() - cache_file.stat().st_mtime
@@ -173,8 +168,7 @@ def _read_fresh_cache(cache_file: Path) -> dict[str, Any] | None:
         payload = json.loads(cache_file.read_text(encoding="utf-8"))
         if not isinstance(payload, dict):
             raise ValueError("Leaderboard cache must contain a JSON object.")
-        _validate_leaderboard(payload)
-        return payload
+        return payload, _validate_leaderboard(payload)
     except (OSError, ValueError, ValidationError, LeaderboardFetchError) as exc:
         raise LeaderboardFetchError(
             "The fresh leaderboard cache is unreadable or malformed. "

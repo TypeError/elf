@@ -8,7 +8,11 @@ permissions:
   contents: read
 
 jobs:
+  quality:
+    uses: ./.github/workflows/quality.yml
+
   build:
+    needs: quality
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
@@ -16,6 +20,11 @@ jobs:
 
       - name: Install uv
         uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+
+      - name: Check release tag against package version
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: test "$RELEASE_TAG" = "v$(uv version --short --frozen)"
 
       - name: Build distributions
         run: uv build --no-sources
@@ -48,4 +57,4 @@ jobs:
           path: dist/
 
       - name: Publish to PyPI
-        run: uv publish
+        run: uv publish --trusted-publishing always

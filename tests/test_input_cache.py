@@ -1,3 +1,5 @@
+import time
+from concurrent.futures import ThreadPoolExecutor
 from typing import ClassVar
 
 import httpx
@@ -67,3 +69,54 @@ def test_login_html_is_never_returned_or_cached_as_input(monkeypatch, tmp_path):
         get_input(2024, 1, "expired")
 
     assert cache_file.read_text() == "To play, please identify yourself"
+
+
+@pytest.mark.parametrize(
+    ("status", "media_type", "body"),
+    [
+        (206, "text/plain", b"partial"),
+        (204, "text/plain", b""),
+        (200, "text/html", b"<html>Maintenance</html>"),
+        (200, "text/plain", b"\xff"),
+    ],
+)
+def test_invalid_input_response_leaves_cache_empty(monkeypatch, tmp_path, status, media_type, body):
+    monkeypatch.setenv("ELF_CACHE_DIR", str(tmp_path))
+    monkeypatch.setattr("elf.input.AOCClient", _FakeInputClient)
+    _FakeInputClient.responses = {
+        "example": httpx.Response(status, headers={"Content-Type": media_type}, content=body)
+    }
+    with pytest.raises(InputFetchError):
+        get_input(2016, 1, "example")
+    assert not get_cache_input_file(2016, 1, "example").exists()
+
+
+@pytest.mark.parametrize("text", [" row \r\n\r\n", ""])
+def test_concurrent_reads_preserve_exact_input(monkeypatch, tmp_path, text):
+    monkeypatch.setenv("ELF_CACHE_DIR", str(tmp_path))
+
+    class SlowClient(_FakeInputClient):
+        def fetch_input(self, year, day):
+            time.sleep(0.03)
+            return super().fetch_input(year, day)
+
+    monkeypatch.setattr("elf.input.AOCClient", SlowClient)
+    SlowClient.calls = []
+    SlowClient.responses = {"example": _response(text)}
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        results = list(pool.map(lambda _: get_input(2016, 1, "example"), range(4)))
+    assert results == [text] * 4
+    assert SlowClient.calls == ["example"]
+
+
+def test_warm_scoped_input_still_claims_legacy_file(monkeypatch, tmp_path):
+    monkeypatch.setenv("ELF_CACHE_DIR", str(tmp_path))
+    monkeypatch.setattr("elf.input.AOCClient", _FakeInputClient)
+    _FakeInputClient.responses = {"account-b": _response("b")}
+    _FakeInputClient.calls = []
+    atomic_write_text(get_cache_input_file(2016, 1), "older a")
+    atomic_write_text(get_cache_input_file(2016, 1, "account-a"), "a")
+
+    assert get_input(2016, 1, "account-a") == "a"
+    assert get_input(2016, 1, "account-b") == "b"
+    assert _FakeInputClient.calls == ["account-b"]

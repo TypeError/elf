@@ -1,6 +1,7 @@
 import csv
 import os
 import warnings
+from contextlib import suppress
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -43,10 +44,11 @@ def read_guesses(
                     guess_raw = row.get("guess", "")
                     guess_str = guess_raw.strip() if isinstance(guess_raw, str) else str(guess_raw)
 
+                    guess_val: int | str = guess_str
                     if guess_str.lstrip("+-").isdigit():
-                        guess_val: int | str = int(guess_str)
-                    else:
-                        guess_val = guess_str
+                        # Some digits (e.g. "²") are valid text answers but not integers.
+                        with suppress(ValueError):
+                            guess_val = int(guess_str)
 
                     timestamp_raw = row.get("timestamp", "") or ""
                     timestamp = _parse_cache_datetime(timestamp_raw)
@@ -127,13 +129,12 @@ def get_unlock_status(year: int, day: int) -> UnlockStatus:
 
 def resolve_session(session: str | None, env_var: str = "AOC_SESSION") -> str:
     """Resolve a session token from an explicit arg or environment variable."""
-    if session:
-        return session
-    env_session = os.getenv(env_var)
-    if env_session:
-        return env_session
-
-    raise MissingSessionTokenError(env_var=env_var)
+    token = (session or os.getenv(env_var) or "").strip()
+    if not token:
+        raise MissingSessionTokenError(env_var=env_var)
+    if not token.isascii() or not token.isprintable() or any(c in token for c in ' ;,"\\'):
+        raise ElfError(f"Invalid session cookie. Check {env_var} or the explicit session value.")
+    return token
 
 
 def handle_http_errors(
@@ -161,10 +162,9 @@ def handle_http_errors(
     if 500 <= response.status_code < 600:
         raise exc_cls(_fmt(server_error_message))
 
-    try:
-        response.raise_for_status()
-    except httpx.HTTPStatusError as exc:
-        raise exc_cls(_fmt(unexpected_status_message)) from exc
+    if not response.is_success:
+        # HTTPStatusError includes the request URL, which may contain a view key.
+        raise exc_cls(_fmt(unexpected_status_message))
 
 
 def looks_like_login_page(response: httpx.Response) -> bool:

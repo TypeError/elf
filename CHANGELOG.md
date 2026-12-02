@@ -2,6 +2,31 @@
 
 Notable user-facing changes to elf are documented here.
 
+## 1.2.2
+
+### Added
+
+- Five optional functions in `elf.helpers` cover common puzzle operations: `ints`, `neighbors4`, `neighbors8`, `manhattan`, and `md5`.
+- The Python puzzle cookbook includes runnable examples for parsing, grids, search, timing, and debugging.
+
+### Changed
+
+- `elf new` generates four interactive cells. Start offline with an inline example, set the expected answer for each part, and run only the selected part. Submission requires uncommenting the matching block. Rerun Setup and the selected part after changing the input, part, or account.
+- Concurrent reads for the same input share one fetch. Cache hits preserve the original line endings. Reading a private leaderboard validates its model once.
+
+### Fixed
+
+- Incomplete input responses, explicit HTML error pages, and invalid UTF-8 are rejected before writing to the input cache.
+- Submission POSTs stop on redirects and respect HTTP 429 retry deadlines. Guess history retains numeric-looking text answers and selects current account caches ahead of stale legacy copies.
+
+### Security
+
+- A leaderboard view key authorizes its request independently of the session cookie. View-key caches start fresh on upgrade, and HTTP status errors omit URLs carrying share keys.
+
+### Upgrade
+
+For a uv tool installation, run `uv tool upgrade elf`. For a pip installation, run `python -m pip install --upgrade elf`. Python 3.11+ remains supported. Existing solution files and session-scoped caches require no migration.
+
 ## 1.2.1
 
 ### Fixed

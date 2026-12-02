@@ -1,11 +1,15 @@
+from unittest.mock import Mock
+
 import pytest
 
+from elf.cache import atomic_write_text, get_cache_input_file
 from elf.client import (
     get_private_leaderboard,
     get_puzzle_input,
     get_user_status,
     submit_puzzle_answer,
 )
+from elf.exceptions import ElfError
 from elf.models import OutputFormat
 
 
@@ -42,6 +46,18 @@ def test_submit_puzzle_answer_forwards_session_and_args(monkeypatch):
 
     assert result == "submission-result"
     assert submitted == [(2023, 2, 1, 12345, "manual-session")]
+
+
+def test_puzzle_apis_use_environment_session(monkeypatch, tmp_path):
+    monkeypatch.setenv("AOC_SESSION", "example-account")
+    monkeypatch.setenv("ELF_CACHE_DIR", str(tmp_path))
+    atomic_write_text(get_cache_input_file(2016, 15, "example-account"), "cached example")
+    assert get_puzzle_input(2016, 15) == "cached example"
+
+    submit = Mock()
+    monkeypatch.setattr("elf.answer.submit_to_aoc", submit)
+    submit_puzzle_answer(2016, 15, 1, 42)
+    submit.assert_called_once_with(2016, 15, 1, 42, "example-account")
 
 
 def test_get_private_leaderboard_forwards_credentials(monkeypatch):
@@ -107,3 +123,12 @@ def test_status_csv_is_rejected_before_authentication(monkeypatch):
 
     with pytest.raises(ValueError, match="only supported for private leaderboards"):
         get_user_status(2025, fmt=OutputFormat.CSV)
+
+
+def test_invalid_cookie_rejected_before_network_or_cache(monkeypatch, tmp_path):
+    monkeypatch.setenv("ELF_CACHE_DIR", str(tmp_path))
+    monkeypatch.setenv("AOC_SESSION", "example;other=value")
+    with pytest.raises(ElfError, match="Invalid session cookie") as error:
+        get_puzzle_input(2016, 1)
+    assert "example" not in str(error.value)
+    assert list(tmp_path.iterdir()) == []

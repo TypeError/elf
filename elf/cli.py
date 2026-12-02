@@ -342,12 +342,12 @@ def cache_cmd() -> None:
     cache_dir = get_cache_dir()
     if not cache_dir.exists():
         console.print("[dim]No cache directory found yet.[/dim]")
-        console.print(f"[dim]Expected location: {cache_dir}[/dim]")
+        console.print(Text(f"Expected location: {cache_dir}", style="dim"))
         return
 
-    files = [p for p in cache_dir.rglob("*") if p.is_file()]
-    console.print(f"[green]Cache directory:[/green] {cache_dir}")
-    console.print(f"[green]Cached files:[/green] {len(files)}")
+    file_count = sum(1 for p in cache_dir.rglob("*") if p.is_file())
+    console.print(Text.assemble(("Cache directory: ", "green"), str(cache_dir)))
+    console.print(f"[green]Cached files:[/green] {file_count}")
     console.print("[dim]To clear the cache, delete this directory manually.[/dim]")
 
 

@@ -132,7 +132,7 @@ def get_private_leaderboard(
         of ``AOC_SESSION`` is used.
     view_key
         The read-only “share code” for the leaderboard. When present, a session
-        token is optional.
+        token is unused.
     fmt
         ``MODEL`` returns a Leaderboard, ``TABLE`` returns a Rich table,
         ``JSON`` preserves the Advent of Code payload, and ``CSV`` produces
@@ -157,7 +157,7 @@ def get_private_leaderboard(
     Notes
     -----
     Responses are cached for 15 minutes per event, board, and credential.
-    When a view key is provided, it determines the cache scope.
+    A view key authorizes the request on its own and determines the cache scope.
     """
     if year < 2015:
         raise ValueError(f"Invalid year {year!r}. Advent of Code started in 2015.")

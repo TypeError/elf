@@ -1,8 +1,11 @@
+from pathlib import Path
+
 import httpx
 
 from .aoc_client import AOCClient
 from .cache import (
     atomic_write_text,
+    cache_file_lock,
     get_cache_input_file,
     migrate_legacy_cache_file,
 )
@@ -42,16 +45,37 @@ def get_input(year: int, day: int, session: str | None) -> str:
     legacy_cache_file = get_cache_input_file(year, day)
     cache_file = get_cache_input_file(year, day, session_token)
 
-    try:
-        migrate_legacy_cache_file(legacy_cache_file, cache_file)
-        if cache_file.exists():
-            cached_input = cache_file.read_text(encoding="utf-8")
-            if not looks_like_login_content(cached_input):
-                return cached_input
-    except (OSError, UnicodeError):
-        # A damaged or inaccessible cache should not prevent a fresh fetch.
-        pass
+    # Claim legacy data even when this account already has a scoped copy.
+    if not legacy_cache_file.is_file():
+        cached = _cached_input(cache_file)
+        if cached is not None:
+            return cached
 
+    try:
+        with cache_file_lock(cache_file, timeout=60):
+            migrate_legacy_cache_file(legacy_cache_file, cache_file)
+            cached = _cached_input(cache_file)
+            if cached is not None:
+                return cached
+
+            text = _fetch_input(year, day, session_token)
+            atomic_write_text(cache_file, text)
+            return text
+    except OSError as exc:
+        raise InputFetchError(f"Failed to access puzzle input cache at {cache_file}.") from exc
+
+
+def _cached_input(path: Path) -> str | None:
+    try:
+        text = path.read_bytes().decode("utf-8")
+    except (FileNotFoundError, UnicodeError):
+        return None
+    except OSError as exc:
+        raise InputFetchError(f"Failed to read puzzle input cache at {path}.") from exc
+    return None if looks_like_login_content(text) else text
+
+
+def _fetch_input(year: int, day: int, session_token: str) -> str:
     if year >= current_aoc_year():
         status = get_unlock_status(year, day)
         if not status.unlocked:
@@ -86,19 +110,16 @@ def get_input(year: int, day: int, session: str | None) -> str:
         unexpected_status_message="Unexpected HTTP error: {status_code}.",
     )
 
-    text = response.text
-
     if looks_like_login_page(response):
         raise InputFetchError(
             "Session cookie invalid or expired. "
             "Update AOC_SESSION with a valid 'session' cookie from your browser."
         )
 
-    input_data = text
-
+    media_type = response.headers.get("content-type", "").partition(";")[0].strip().lower()
+    if response.status_code != 200 or media_type not in ("", "text/plain"):
+        raise InputFetchError("Expected a complete plain-text puzzle input from Advent of Code.")
     try:
-        atomic_write_text(cache_file, input_data)
-    except OSError as exc:
-        raise InputFetchError(f"Failed to cache puzzle input at {cache_file}.") from exc
-
-    return input_data
+        return response.content.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise InputFetchError("Puzzle input is not valid UTF-8.") from exc

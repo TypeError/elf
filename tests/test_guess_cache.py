@@ -4,6 +4,8 @@ import pytest
 
 from elf.answer import check_cached_guesses, write_guess_cache
 from elf.cache import get_cache_guess_file
+from elf.exceptions import ElfError
+from elf.guesses import _resolve_guess_file
 from elf.models import SubmissionStatus
 from elf.utils import read_guesses
 
@@ -143,3 +145,23 @@ def test_check_cached_guesses_detects_duplicate_with_whitespace(
     )
 
     assert result.status == SubmissionStatus.CORRECT
+
+
+def test_text_guess_with_non_integer_digits_retains_completion(guess_file_factory):
+    guess_file_factory(2016, 2, [("2024-12-01", "1", "²", "CORRECT")])
+    cached = check_cached_guesses(2016, 2, 1, "²", numeric_answer=None)
+    assert cached.status is SubmissionStatus.CORRECT
+
+
+def test_offline_lookup_prefers_scoped_history_after_migration(monkeypatch, tmp_path):
+    monkeypatch.setenv("ELF_CACHE_DIR", str(tmp_path))
+    monkeypatch.delenv("AOC_SESSION", raising=False)
+    for account in [None, "example"]:
+        write_guess_cache(2016, 1, 1, 42, SubmissionStatus.CORRECT, account)
+    scoped = get_cache_guess_file(2016, 1, "example")
+    assert _resolve_guess_file(2016, 1, None) == scoped
+    write_guess_cache(2016, 1, 1, 10, SubmissionStatus.TOO_LOW, "other")
+    with pytest.raises(ElfError, match="multiple accounts"):
+        _resolve_guess_file(2016, 1, None)
+    monkeypatch.setenv("AOC_SESSION", "example")
+    assert _resolve_guess_file(2016, 1, None) == scoped

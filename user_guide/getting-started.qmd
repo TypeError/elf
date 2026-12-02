@@ -28,18 +28,27 @@ In PowerShell, use `$env:AOC_SESSION = "your-session-cookie"` and `$env:AOC_USER
 ## Solve a puzzle in Positron
 
 ```bash
-uv run elf new 2025 1
+uv run elf new 2026 2
 ```
 
-This creates `2025/day01.py`. Use `--output path/to/day01.py` for a custom location. Elf refuses to overwrite an existing file.
+This creates `2026/day02.py`. Use `--output solutions/2026/day02.py` for a custom location. Elf creates missing parent directories and refuses to overwrite a file.
 
-1. Open your puzzle folder in [Positron](https://positron.posit.co/download.html) and select the Python interpreter where you installed Elf. With uv, this is the project’s `.venv` interpreter. Open the generated file. In **Setup**, choose `PART = 1` or `PART = 2`. To work offline with an example, paste it into `sample` in **Load Input** and set `USE_SAMPLE = True`.
-2. Run **Setup** through the selected part. Edit `data = lines` in **Parse Input** as needed, then replace the answer placeholder in the selected part. Inspect `raw`, `lines`, `data`, and your intermediate variables in the Variables pane.
-3. For a real answer, set `USE_SAMPLE = False` and rerun **Setup** through the selected part. Inspect the result, set `SUBMIT = True` in the console, and run **Submit**. The flag resets after each attempt and when you reload, parse, or recompute.
+1. Open the file in Positron or another editor that supports Python code cells. Select the interpreter where you installed Elf.
+2. In **Setup**, paste the puzzle example into `sample`. Keep `PART = 1` and `USE_SAMPLE = True`. Set `SAMPLE_ANSWERS[1]` to the expected integer or string. Leave it as `None` to skip the check.
+3. Run **Setup** and **Part 1**. Replace the solution placeholder and rerun the part until the assertion passes. The Variables pane shows `data`, the answer, and any intermediate variables you assign. Sample runs work offline and need no credentials. [Positron code cells](https://positron.posit.co/code-cells.html) · [Variables pane](https://positron.posit.co/variables-pane.html)
+4. Set `USE_SAMPLE = False`. Rerun **Setup** and the selected part, then inspect the printed answer. Elf reads `AOC_SESSION` internally for real input and submission.
+5. When ready, uncomment both lines of the matching **Submit** block, run it once, and immediately comment the lines again.
+6. Switch to `PART = 2`, restore `USE_SAMPLE = True`, enter `SAMPLE_ANSWERS[2]`, and repeat. If Part 2 gives a different example, replace the text in `sample` before rerunning **Setup**.
 
-Rerun from **Setup** after changing the puzzle, input mode, or Advent of Code account. Loading or parsing input clears both answers. Submission requires a computed answer for the selected part and real input for the current year and day. If the session cookie changes after input is loaded, rerun from **Load Input** through the selected part before submitting.
+Rerun **Setup** and the selected part after changing the input, part, or authenticated account. The submission conditions check the current mode, selected part, and presence of an answer. Keeping that answer fresh is up to you.
 
-You can also run `uv run python 2025/day01.py` in the configured environment. It prints the selected answer once implemented. Submission is off by default.
+With the project environment active you can run the same file from a terminal.
+
+```bash
+python 2026/day02.py
+```
+
+Ordinary Python execution checks sample answers with `assert`. Running Python with `-O` disables assertions. Both input modes use `parse_input`, which preserves spaces and internal blank lines. For puzzle-specific parsing and search examples, see the [Python puzzle cookbook](user-guide/puzzle-cookbook.qmd).
 
 ## Use Elf from Python
 
