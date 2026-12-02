@@ -79,7 +79,7 @@ def get_cache_leaderboard_file(
 ) -> Path:
     """Return a leaderboard path scoped to its authentication mechanism."""
     if view_key:
-        scope = "views"
+        scope = "view-keys"  # Older view caches could be populated with a session cookie.
         fingerprint = _credential_fingerprint("view-key", view_key)
     elif session_token:
         scope = "accounts"
@@ -147,18 +147,14 @@ def atomic_write_bytes(path: Path, content: bytes) -> None:
     )
     temporary_path = Path(temporary_name)
     try:
-        _make_private(temporary_path, _PRIVATE_FILE_MODE)
+        # mkstemp creates a private file. fdopen owns the descriptor from here.
         with os.fdopen(file_descriptor, "wb") as temporary_file:
             temporary_file.write(content)
             temporary_file.flush()
             os.fsync(temporary_file.fileno())
         os.replace(temporary_path, path)
-        _make_private(path, _PRIVATE_FILE_MODE)
-    except BaseException:
-        with suppress(OSError):
-            os.close(file_descriptor)
+    finally:
         temporary_path.unlink(missing_ok=True)
-        raise
 
 
 @contextmanager

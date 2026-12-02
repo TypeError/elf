@@ -1,3 +1,4 @@
+import os
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -8,7 +9,7 @@ from rich.text import Text
 from .cache import get_cache_dir, get_cache_guess_file
 from .exceptions import ElfError
 from .models import Guess, SubmissionStatus
-from .utils import read_guesses
+from .utils import read_guesses, resolve_session
 
 
 def get_guesses(year: int, day: int, session: str | None = None) -> Group:
@@ -25,13 +26,10 @@ def get_guesses(year: int, day: int, session: str | None = None) -> Group:
 
 
 def _resolve_guess_file(year: int, day: int, session: str | None) -> Path:
-    if session:
-        return get_cache_guess_file(year, day, session)
+    if session or os.getenv("AOC_SESSION"):
+        return get_cache_guess_file(year, day, resolve_session(session))
 
     legacy_file = get_cache_guess_file(year, day)
-    if legacy_file.exists():
-        return legacy_file
-
     pattern = f"accounts/*/{year:04d}/{day:02d}/guesses.csv"
     matches = list(get_cache_dir().glob(pattern))
     if len(matches) == 1:
