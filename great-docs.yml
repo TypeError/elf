@@ -14,6 +14,7 @@ user_guide:
     contents:
       - getting-started.qmd
       - command-line.qmd
+      - puzzle-cookbook.qmd
 
 reference:
   - title: Puzzle inputs and answers
@@ -34,8 +35,13 @@ reference:
   - title: Puzzle helpers
     contents:
       - helpers.parse_input
+      - helpers.ints
+      - helpers.neighbors4
+      - helpers.neighbors8
+      - helpers.manhattan
       - helpers.read_input
       - helpers.timer
+      - helpers.md5
 
   - title: Submission and leaderboard models
     contents:
