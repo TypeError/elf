@@ -33,6 +33,9 @@ reference:
       - YearStatus
       - Leaderboard
       - OutputFormat
+      - DoctorReport
+      - DoctorCheck
+      - CheckStatus
 
   - title: Puzzle helpers
     contents:
