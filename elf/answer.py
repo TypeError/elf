@@ -56,22 +56,28 @@ class AocResponseParser(HTMLParser):
         self.content: list[str] = []
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        """Start collecting text when an article element begins."""
         if tag == "article":
             self.in_article = True
 
     def handle_endtag(self, tag: str) -> None:
+        """Stop collecting text when the article element closes."""
         if tag == "article":
             self.in_article = False
 
     def handle_data(self, data: str) -> None:
+        """Append text from inside the article element."""
         if self.in_article:
             self.content.append(data)
 
     def text(self) -> str:
+        """Return the collected article text."""
         return "".join(self.content).strip()
 
 
 class AocMessageType(Enum):
+    """Categories recognized in an Advent of Code answer response."""
+
     EMPTY = auto()
     CORRECT = auto()
     TOO_HIGH = auto()
@@ -83,6 +89,7 @@ class AocMessageType(Enum):
 
 
 def classify_message(content: str) -> AocMessageType:
+    """Classify an Advent of Code response message by its meaning."""
     if not content:
         return AocMessageType.EMPTY
 
