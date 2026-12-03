@@ -144,6 +144,8 @@ class SubmissionResult:
 
 @dataclass(slots=True)
 class Guess:
+    """One recorded answer attempt, including an optional retry deadline."""
+
     timestamp: datetime
     part: int
     guess: int | str
@@ -153,6 +155,8 @@ class Guess:
 
 @dataclass(frozen=True, slots=True)
 class CachedGuessCheck:
+    """Result of checking an answer against local guess history."""
+
     guess: int | str
     previous_guess: int | str | None
     previous_timestamp: datetime | None
@@ -163,6 +167,8 @@ class CachedGuessCheck:
 
 @dataclass(slots=True)
 class UnlockStatus:
+    """Puzzle unlock state and the timestamps used to determine it."""
+
     unlocked: bool
     now: datetime
     unlock_time: datetime
@@ -183,6 +189,8 @@ class OutputFormat(str, Enum):
 
 
 class OpenKind(str, Enum):
+    """Type of Advent of Code page to open."""
+
     WEBSITE = "website"
     PUZZLE = "puzzle"
     INPUT = "input"
