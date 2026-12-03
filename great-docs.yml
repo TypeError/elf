@@ -36,6 +36,8 @@ reference:
       - DoctorReport
       - DoctorCheck
       - CheckStatus
+      - SubmissionStatus
+      - OpenKind
 
   - title: Puzzle helpers
     contents:
@@ -63,6 +65,7 @@ reference:
       - exceptions.SubmissionError
       - exceptions.LeaderboardFetchError
       - exceptions.StatusFetchError
+      - exceptions.TemplateCreationError
 
 seo:
   canonical:
