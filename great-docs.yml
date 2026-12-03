@@ -33,11 +33,14 @@ reference:
       - YearStatus
       - Leaderboard
       - OutputFormat
-      - DoctorReport
-      - DoctorCheck
-      - CheckStatus
-      - SubmissionStatus
-      - OpenKind
+      - models.SubmissionStatus
+      - models.OpenKind
+
+  - title: Local diagnostics
+    contents:
+      - doctor.DoctorReport
+      - doctor.DoctorCheck
+      - doctor.CheckStatus
 
   - title: Puzzle helpers
     contents:
@@ -52,7 +55,6 @@ reference:
 
   - title: Submission and leaderboard models
     contents:
-      - models.SubmissionStatus
       - models.Member
       - models.StarCompletion
 
