@@ -158,6 +158,7 @@ def handle_cli_errors(func):
 
 
 def version_callback(value: bool) -> None:
+    """Print the installed Elf version and stop CLI processing when requested."""
     if not value:
         return
 
@@ -382,6 +383,7 @@ def doctor_cmd() -> None:
 
 
 def main() -> None:
+    """Run the Elf command-line application."""
     app()
 
 
