@@ -37,6 +37,8 @@ elf leaderboard 2025 654321 --view-key "$CLUB_VIEW_KEY" --format csv > club.csv
 
 Pass the full HTML or JSON URL with `--url`. Elf extracts the year, board ID, and optional `view_key` and requests the JSON endpoint on `https://adventofcode.com`. A view key applies only to that invocation. A failed key ends the request, even if a session is available.
 
+You can also pass the URL as the first positional argument with `elf leaderboard "$TEAM_BOARD_URL"`. Both URL forms work without `AOC_SESSION`. Use `--view-key` for a key provided separately.
+
 ### GitHub Actions
 
 In a job with Elf installed, store each board’s full link or standalone key in its own Actions secret. Set the `AOC_USER_AGENT` repository variable to your contact email. The following step writes one export per board to the runner’s temporary directory.
