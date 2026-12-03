@@ -2,6 +2,8 @@
 parser: numpy
 dynamic: false
 site_url: "https://typeerror.com/elf/"
+pre_render:
+  - scripts/docs_version.py
 
 authors:
   - name: cak
