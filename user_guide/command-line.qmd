@@ -28,7 +28,41 @@ elf status 2025 --format json > status.json
 elf leaderboard 2025 123456 --format csv > leaderboard.csv
 ```
 
-Replace `123456` with the board ID from the private leaderboard page. Authenticate with your session cookie or supply the board’s read-only share token through `--view-key`.
+Replace `123456` with the board ID from the private leaderboard page. This form uses your session cookie. With a read-only link or key supplied by the owner, you can export the board without configuring a session.
+
+```sh
+elf leaderboard --url "$TEAM_BOARD_URL" --format json > team.json
+elf leaderboard 2025 654321 --view-key "$CLUB_VIEW_KEY" --format csv > club.csv
+```
+
+Pass the full HTML or JSON URL with `--url`. Elf extracts the year, board ID, and optional `view_key` and requests the JSON endpoint on `https://adventofcode.com`. A view key applies only to that invocation. A failed key ends the request, even if a session is available.
+
+### GitHub Actions
+
+In a job with Elf installed, store each board’s full link or standalone key in its own Actions secret. Set the `AOC_USER_AGENT` repository variable to your contact email. The following step writes one export per board to the runner’s temporary directory.
+
+```yaml
+- name: Export team and club leaderboards
+  env:
+    AOC_USER_AGENT: ${{ vars.AOC_USER_AGENT }}
+    TEAM_BOARD_URL: ${{ secrets.TEAM_BOARD_URL }}
+    CLUB_VIEW_KEY: ${{ secrets.CLUB_VIEW_KEY }}
+  run: |
+    elf leaderboard --url "$TEAM_BOARD_URL" --format json > "$RUNNER_TEMP/team.json"
+    elf leaderboard 2025 654321 --view-key "$CLUB_VIEW_KEY" --format csv > "$RUNNER_TEMP/club.csv"
+```
+
+For a session-authenticated job, set `AOC_SESSION` from an Actions secret on the step that needs it.
+
+```yaml
+- name: Export my private leaderboard
+  env:
+    AOC_USER_AGENT: ${{ vars.AOC_USER_AGENT }}
+    AOC_SESSION: ${{ secrets.AOC_SESSION }}
+  run: elf leaderboard 2025 123456 --format json > "$RUNNER_TEMP/board.json"
+```
+
+Allow at least 15 minutes between exports of the same board across fresh runners. Each fresh runner starts with an empty local cache.
 
 ## Diagnose setup and find cached data
 
