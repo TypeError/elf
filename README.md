@@ -271,9 +271,10 @@ Usage: elf leaderboard YEAR BOARD_ID
        elf leaderboard --url URL
 
 Options:
-  --view-key TEXT
-  --session TEXT
-  --format table|csv|json|model
+  --view-key TEXT  Read-only key for this board
+  --session, -s    AoC session cookie (env: AOC_SESSION)
+  --format, -f     table|csv|json|model
+  --url TEXT       Official HTML or JSON leaderboard URL
 ```
 
 Supports:
