@@ -1,18 +1,38 @@
 from __future__ import annotations
 
+import logging
 import os
 import re
 import time
 import warnings
+from collections.abc import Callable
+from contextvars import ContextVar
 from types import TracebackType
 from typing import Self
 
 import httpx
 
 from .constants import VERSION
+from .utils import resolve_session, validate_view_key
 
 _user_agent_prefix = f"elf/{VERSION}"
 _default_user_agent = "+https://github.com/typeerror/elf"
+_leaderboard_in_flight = ContextVar("elf_leaderboard_in_flight", default=False)
+
+
+def _allow_wire_log(record: logging.LogRecord) -> bool:
+    # HTTPX logs the query string, and protocol traces can include response headers.
+    return not _leaderboard_in_flight.get()
+
+
+def _get_with_retries(send: Callable[[], httpx.Response]) -> httpx.Response:
+    """Retry transport failures with backoff, leaving HTTP responses to the endpoint."""
+    for delay in (0.5, 1.0):
+        try:
+            return send()
+        except httpx.TransportError:
+            time.sleep(delay)
+    return send()
 
 
 def _build_http_client() -> httpx.Client:
@@ -75,11 +95,9 @@ class AOCClient:
         self._client = http_client if http_client is not None else _build_http_client()
         self._owns_client = http_client is None
 
-    def _get(self, path: str, params: dict[str, str] | None = None) -> httpx.Response:
+    def _get(self, path: str) -> httpx.Response:
         cookies = {"session": self.session_token} if self.session_token else None
-        request = self._client.build_request(
-            "GET", f"{self.base_url}{path}", params=params, cookies=cookies
-        )
+        request = self._client.build_request("GET", f"{self.base_url}{path}", cookies=cookies)
         return self._client.send(request)
 
     def _post(self, path: str, data: dict[str, str]) -> httpx.Response:
@@ -88,28 +106,6 @@ class AOCClient:
             "POST", f"{self.base_url}{path}", data=data, cookies=cookies
         )
         return self._client.send(request, follow_redirects=False)
-
-    def _get_with_retries(
-        self,
-        path: str,
-        *,
-        retries: int = 2,
-        backoff: float = 0.5,
-        params: dict[str, str] | None = None,
-    ) -> httpx.Response:
-        """Retry transport failures on GET with exponential backoff.
-
-        HTTP responses are returned for the endpoint to interpret.
-        """
-        attempt = 0
-        while True:
-            try:
-                return self._get(path, params=params)
-            except (httpx.TimeoutException, httpx.TransportError):
-                if attempt >= retries:
-                    raise
-                time.sleep(backoff * (2**attempt))
-                attempt += 1
 
     def __enter__(self) -> Self:
         return self
@@ -131,7 +127,7 @@ class AOCClient:
         """
         Fetch the puzzle input for a specific year and day.
         """
-        return self._get_with_retries(f"/{year}/day/{day}/input")
+        return _get_with_retries(lambda: self._get(f"/{year}/day/{day}/input"))
 
     def submit_answer(self, year: int, day: int, answer: str, part: int) -> httpx.Response:
         """
@@ -149,15 +145,44 @@ class AOCClient:
         Fetch a private leaderboard for a specific year.
         If a view_key is provided, it will be included in the request.
         """
-        params = {"view_key": view_key} if view_key else None
-        response = self._get_with_retries(
-            f"/{year}/leaderboard/private/view/{board_id}.json",
-            params=params,
-        )
-        return response
+        if not isinstance(year, int) or not isinstance(board_id, int):
+            raise TypeError("Year and board ID must be integers.")
+        endpoint = f"https://adventofcode.com/{year}/leaderboard/private/view/{board_id}.json"
+        request = self._client.build_request("GET", endpoint)
+        # Keep configured headers and timeouts, but select the origin, query and
+        # authentication here. build_request also merges client-wide cookies and params.
+        request.headers["Host"] = "adventofcode.com"
+        request.headers.pop("Authorization", None)
+        if view_key is not None:
+            validate_view_key(view_key)
+            request.url = httpx.URL(endpoint, params={"view_key": view_key})
+            request.headers.pop("Cookie", None)
+        else:
+            request.url = httpx.URL(endpoint)
+            # An injected HTTP client's cookie jar can already authorize this URL.
+            if self.session_token is not None or "Cookie" not in request.headers:
+                request.headers["Cookie"] = f"session={resolve_session(self.session_token)}"
+        # Logger filters apply at the emitting logger. The context variable keeps
+        # unrelated requests in other threads and tasks visible to the caller.
+        for name in ("httpx", "httpcore.http11", "httpcore.http2", "hpack.hpack", "hpack.table"):
+            logging.getLogger(name).addFilter(_allow_wire_log)
+        token = _leaderboard_in_flight.set(True)
+        try:
+            return _get_with_retries(
+                lambda: self._client.send(request, auth=None, follow_redirects=False)
+            )
+        except httpx.RequestError as exc:
+            # Keep the transport exception type, but strip the credential-bearing
+            # request and any server-supplied diagnostic from the exception.
+            safe_request = httpx.Request("GET", request.url.copy_with(query=None))
+            raise type(exc)("Leaderboard request failed.", request=safe_request) from None
+        except httpx.InvalidURL:
+            raise httpx.InvalidURL("Invalid URL in leaderboard response.") from None
+        finally:
+            _leaderboard_in_flight.reset(token)
 
     def fetch_event(self, year: int) -> httpx.Response:
         """
         Fetch general event information for a specific year (html).
         """
-        return self._get_with_retries(f"/{year}")
+        return _get_with_retries(lambda: self._get(f"/{year}"))

@@ -2,6 +2,22 @@
 
 Notable user-facing changes to elf are documented here.
 
+## 1.2.3 (unreleased)
+
+### Added
+
+- `elf leaderboard --url URL` and `get_private_leaderboard(url=...)` accept official HTML and JSON private leaderboard links. Elf extracts the year, board ID, and optional read-only view key.
+- GitHub Actions examples show how to export multiple boards with independent secrets and how to use an existing session cookie.
+
+### Fixed
+
+- The documentation version badge now uses the package version in the checkout. Production documentation builds from the release commit after a successful stable PyPI publication.
+
+### Security
+
+- Leaderboard requests send one credential to the official JSON endpoint. Redirects, malformed share links, and conflicting keys fail without retrying with another credential.
+- HTTP diagnostics omit keyed leaderboard URLs. Cached payloads and exports redact credential fields and keys embedded in links. Equivalent URL and numeric requests reuse the existing 15-minute cache for the same event, board, and credential.
+
 ## 1.2.2
 
 ### Added

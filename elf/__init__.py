@@ -6,6 +6,7 @@ Public API:
 - get_puzzle_input(year, day, session=None) -> str
 - submit_puzzle_answer(year, day, part, answer, session=None) -> SubmissionResult
 - get_private_leaderboard(year, board_id, session=None, view_key=None, fmt=OutputFormat.MODEL)
+- get_private_leaderboard(url=leaderboard_url, fmt=OutputFormat.MODEL)
 - get_user_status(year, session=None, fmt=OutputFormat.MODEL)
 
 The session token can be passed explicitly or via the AOC_SESSION environment variable.
@@ -24,16 +25,22 @@ from .client import (
 from .models import (
     DayStatus,
     Leaderboard,
+    Member,
     OutputFormat,
+    StarCompletion,
     SubmissionResult,
+    SubmissionStatus,
     YearStatus,
 )
 
 __all__ = [
     "DayStatus",
     "Leaderboard",
+    "Member",
     "OutputFormat",
+    "StarCompletion",
     "SubmissionResult",
+    "SubmissionStatus",
     "YearStatus",
     "get_private_leaderboard",
     "get_puzzle_input",

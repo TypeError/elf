@@ -2,6 +2,8 @@
 parser: numpy
 dynamic: false
 site_url: "https://typeerror.com/elf/"
+pre_render:
+  - scripts/docs_version.py
 
 authors:
   - name: cak
@@ -31,6 +33,14 @@ reference:
       - YearStatus
       - Leaderboard
       - OutputFormat
+      - models.SubmissionStatus
+      - models.OpenKind
+
+  - title: Local diagnostics
+    contents:
+      - doctor.DoctorReport
+      - doctor.DoctorCheck
+      - doctor.CheckStatus
 
   - title: Puzzle helpers
     contents:
@@ -45,7 +55,6 @@ reference:
 
   - title: Submission and leaderboard models
     contents:
-      - models.SubmissionStatus
       - models.Member
       - models.StarCompletion
 
@@ -58,6 +67,7 @@ reference:
       - exceptions.SubmissionError
       - exceptions.LeaderboardFetchError
       - exceptions.StatusFetchError
+      - exceptions.TemplateCreationError
 
 seo:
   canonical:

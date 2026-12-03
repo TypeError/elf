@@ -1,3 +1,4 @@
+import logging
 import os
 
 import httpx
@@ -98,3 +99,50 @@ def test_submission_does_not_follow_a_redirect():
     assert response.status_code == 307
     assert len(requests) == 1
     assert requests[0].method == "POST"
+
+
+@pytest.mark.parametrize("view_key", [None, "chosen-key"])
+def test_leaderboard_auth_is_scoped_to_request_with_injected_client(view_key, caplog):
+    requests = []
+
+    def respond(request):
+        requests.append(request)
+        return httpx.Response(200)
+
+    with httpx.Client(
+        transport=httpx.MockTransport(respond),
+        cookies={"session": "jar-cookie"},
+        params={"view_key": "client-key"},
+        auth=("client-user", "client-password"),
+        headers={"User-Agent": "test-user-agent", "Accept": "application/json"},
+        follow_redirects=True,
+    ) as transport:
+        client = AOCClient("chosen-session", http_client=transport)
+        with caplog.at_level(logging.DEBUG):
+            client.fetch_leaderboard(2025, 42, view_key)
+            transport.get("https://example.org/ordinary-request")
+    assert len(requests) == 2
+    request = requests[0]
+    assert request.url.host == "adventofcode.com"
+    assert request.headers["user-agent"] == "test-user-agent"
+    assert request.headers["accept"] == "application/json"
+    assert "authorization" not in request.headers
+    assert request.headers.get("cookie") == (None if view_key else "session=chosen-session")
+    assert dict(request.url.params) == ({"view_key": view_key} if view_key else {})
+    assert "chosen-key" not in caplog.text and "chosen-session" not in caplog.text
+    assert "ordinary-request" in caplog.text
+
+
+def test_session_in_injected_cookie_jar_still_authorizes_leaderboard():
+    requests = []
+
+    def respond(request):
+        requests.append(request)
+        return httpx.Response(200)
+
+    with httpx.Client(transport=httpx.MockTransport(respond)) as transport:
+        transport.cookies.set("session", "jar-cookie", domain="adventofcode.com")
+        client = AOCClient(None, http_client=transport)
+        client.fetch_leaderboard(2025, 42)
+    assert requests[0].headers["cookie"] == "session=jar-cookie"
+    assert not requests[0].url.query

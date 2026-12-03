@@ -258,25 +258,40 @@ Time (UTC)      Guess  Status
 
 ### `elf leaderboard`
 
-Fetch private leaderboards. Provide a view key for read-only access or a session cookie for authenticated access. A view key is the read-only share token you can generate on your AoC leaderboard page.
+Fetch a private leaderboard by year and board ID, or pass the read-only link from the board owner. Elf extracts the event year, board ID, and view key from either official URL form.
+
+```text
+https://adventofcode.com/YEAR/leaderboard/private/view/BOARD_ID?view_key=KEY
+https://adventofcode.com/YEAR/leaderboard/private/view/BOARD_ID.json?view_key=KEY
+```
 
 ```sh
 Usage: elf leaderboard YEAR BOARD_ID
+       elf leaderboard URL
+       elf leaderboard --url URL
 
 Options:
-  --view-key TEXT
-  --session TEXT
-  --format table|csv|json|model
+  --view-key TEXT  Read-only key for this board
+  --session, -s    AoC session cookie (env: AOC_SESSION)
+  --format, -f     table|csv|json|model
+  --url TEXT       Official HTML or JSON leaderboard URL
 ```
 
 Supports:
 
 - **table:** pretty Rich table
 - **csv:** one summary row per member
-- **json:** raw JSON
+- **json:** upstream JSON with credential fields and share keys redacted
 - **model:** structured Pydantic model
 
-With a view key, elf sends the key alone, even when a session cookie is configured. The upstream API takes the key in the query string, so keep HTTP client request logs private.
+Each board can have its own link or key. These commands use shell variables populated by your secret manager.
+
+```sh
+elf leaderboard --url "$TEAM_BOARD_URL" --format csv > team.csv
+elf leaderboard 2025 654321 --view-key "$CLUB_VIEW_KEY" --format json > club.json
+```
+
+A URL key or explicit `--view-key` takes precedence over `--session` and `AOC_SESSION`. Elf sends only the selected credential. An authentication failure ends the request. A URL without a key uses the usual session configuration. Puzzle inputs, submissions, and personal status require a session cookie.
 
 Leaderboard JSON is cached for 15 minutes, matching Advent of Code's minimum request interval. Cache entries are isolated by event, leaderboard ID, and a one-way fingerprint of the session cookie or view key.
 
@@ -454,7 +469,7 @@ print(members[0].name, members[0].stars)
 
 ### Exporting Leaderboard Data
 
-CSV provides one summary row per member for tabular analysis. JSON preserves the complete Advent of Code response, including individual star completions. The Python model remains available for more advanced processing, and all formats work with any tool that understands standard CSV or JSON.
+CSV provides one summary row per member for tabular analysis. JSON preserves upstream fields, including individual star completions. Elf masks session and view-key fields and credential-bearing links before caching or formatting the data.
 
 ```sh
 elf leaderboard 2025 123456 --format csv > leaderboard.csv
@@ -468,6 +483,19 @@ csv_data = get_private_leaderboard(2025, board_id=123456, fmt=OutputFormat.CSV)
 
 json_data = get_private_leaderboard(2025, board_id=123456, fmt=OutputFormat.JSON)
 ```
+
+Python can read each board’s link or key from the environment.
+
+```python
+import os
+
+from elf import get_private_leaderboard
+
+team = get_private_leaderboard(url=os.environ["TEAM_BOARD_URL"])
+club = get_private_leaderboard(2025, 654321, view_key=os.environ["CLUB_VIEW_KEY"])
+```
+
+The [command-line guide](user_guide/command-line.qmd#github-actions) includes a GitHub Actions example for multiple private boards.
 
 ### Status Example
 
@@ -551,7 +579,9 @@ Edit the guides in `user_guide/` and the API reference in the public Python docs
 
 ### Hosting and releases
 
-The docs workflow deploys to GitHub Pages from `typeerror/elf`. To serve it at `https://typeerror.com/elf/`, configure `typeerror.com` on the account’s Pages site. In the `elf` repository’s Pages settings, select **GitHub Actions** as the source and leave the project-level custom domain blank so the project inherits the account domain. [GitHub Pages custom domains](https://docs.github.com/en/pages/configuring-a-custom-domain-for-your-github-pages-site/about-custom-domains-and-github-pages)
+Publishing a stable GitHub release runs the quality checks and publishes the package to PyPI. After PyPI succeeds, the docs workflow builds that same commit and checks the rendered version badge against the release tag. Only the latest stable release deploys to GitHub Pages. Use the local preview above for unreleased changes.
+
+In the repository’s Pages settings, select **GitHub Actions** as the source. The docs workflow runs from the default branch and checks out the publish run’s commit, so the `github-pages` environment can keep its `main` branch restriction. The project inherits `typeerror.com` from the account’s Pages site. [GitHub Pages custom domains](https://docs.github.com/en/pages/configuring-a-custom-domain-for-your-github-pages-site/about-custom-domains-and-github-pages)
 
 The release workflow uses PyPI Trusted Publishing. Configure the `elf` project on PyPI with owner `typeerror`, repository `elf`, workflow `publish.yml`, and environment `pypi`. [PyPI Trusted Publishing setup](https://docs.pypi.org/trusted-publishers/adding-a-publisher/)
 

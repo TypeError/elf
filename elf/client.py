@@ -109,22 +109,25 @@ def submit_puzzle_answer(
 
 
 def get_private_leaderboard(
-    year: int,
-    board_id: int,
+    year: int | str | None = None,
+    board_id: int | None = None,
     session: str | None = None,
     view_key: str | None = None,
     fmt: OutputFormat = OutputFormat.MODEL,
+    *,
+    url: str | None = None,
 ) -> Leaderboard | str | Table:
     """
-    Retrieve a private leaderboard for a given year.
+    Retrieve a private leaderboard using a session or its read-only view key.
 
-    Use a session cookie with access to the board or the board’s read-only
-    view key. The default output is a structured leaderboard model.
+    Pass the year and board ID, or provide an official HTML or JSON share URL.
+    A URL or explicit view key works without a session cookie. The default
+    output is a structured leaderboard model.
 
     Parameters
     ----------
     year
-        The event year.
+        The event year, or a full leaderboard URL as the sole positional argument.
     board_id
         The numeric ID of the private leaderboard.
     session
@@ -135,8 +138,11 @@ def get_private_leaderboard(
         token is unused.
     fmt
         ``MODEL`` returns a Leaderboard, ``TABLE`` returns a Rich table,
-        ``JSON`` preserves the Advent of Code payload, and ``CSV`` produces
+        ``JSON`` preserves upstream fields with credentials redacted, and ``CSV`` produces
         one summary row per member.
+    url
+        An official HTML or JSON private leaderboard URL. Pass it in place of
+        ``year`` and ``board_id``. A ``view_key`` in the URL authorizes this board.
 
     Returns
     -------
@@ -148,24 +154,34 @@ def get_private_leaderboard(
     ------
     MissingSessionTokenError
         If no session token is available and no view key is provided.
+    TypeError
+        If neither a URL nor both a year and board ID are supplied.
     LeaderboardFetchError
         If fetching, decoding, validating, or reading the cache fails.
     ValueError
-        If the year predates Advent of Code, the board ID is nonpositive,
-        or the output format is unsupported.
+        If the URL is invalid, URL and explicit keys conflict, the year
+        predates Advent of Code, the board ID is nonpositive, the view key
+        is invalid, or the output format is unsupported.
 
     Notes
     -----
     Responses are cached for 15 minutes per event, board, and credential.
     A view key authorizes the request on its own and determines the cache scope.
+    Session cookies and view keys are not included in cached paths or output.
+
+    Examples
+    --------
+    Fetch a board using its read-only share URL.
+
+    >>> board = get_private_leaderboard(
+    ...     url="https://adventofcode.com/2025/leaderboard/private/view/123456?view_key=KEY"
+    ... )  # doctest: +SKIP
+
+    Fetch a board using a separate key.
+
+    >>> board = get_private_leaderboard(2025, 123456, view_key="KEY")  # doctest: +SKIP
     """
-    if year < 2015:
-        raise ValueError(f"Invalid year {year!r}. Advent of Code started in 2015.")
-
-    if board_id <= 0:
-        raise ValueError("Board ID must be a positive integer.")
-
-    return get_leaderboard(year, session, board_id, view_key, fmt)
+    return get_leaderboard(year, session, board_id, view_key, fmt, url=url)
 
 
 def get_user_status(

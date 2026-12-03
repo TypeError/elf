@@ -18,6 +18,8 @@ from .events import default_event_day, default_event_year
 
 
 class CheckStatus(StrEnum):
+    """Outcome of one local configuration check."""
+
     OK = "ok"
     WARNING = "warning"
     ERROR = "error"
@@ -25,6 +27,8 @@ class CheckStatus(StrEnum):
 
 @dataclass(frozen=True, slots=True)
 class DoctorCheck:
+    """Named diagnostic result with a safe, human-readable detail."""
+
     name: str
     status: CheckStatus
     detail: str
@@ -32,10 +36,13 @@ class DoctorCheck:
 
 @dataclass(frozen=True, slots=True)
 class DoctorReport:
+    """Collection of configuration checks from a doctor run."""
+
     checks: tuple[DoctorCheck, ...]
 
     @property
     def has_errors(self) -> bool:
+        """Whether any check failed."""
         return any(check.status is CheckStatus.ERROR for check in self.checks)
 
 

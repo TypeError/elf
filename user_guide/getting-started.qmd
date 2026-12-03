@@ -25,6 +25,8 @@ uv run elf doctor
 
 In PowerShell, use `$env:AOC_SESSION = "your-session-cookie"` and `$env:AOC_USER_AGENT = "you@example.com"`. Launch Positron from a configured environment or set the variables in the environment used by its Python session. Keep the cookie out of scripts and version control. `elf doctor` checks local configuration without contacting Advent of Code.
 
+For leaderboard-only use, ask the board owner for its read-only share link and set `AOC_USER_AGENT`. With the link stored in a private shell variable, run `uv run elf leaderboard --url "$TEAM_BOARD_URL"`. The same link works in Python with `get_private_leaderboard(url=...)`. Treat the full link as a credential.
+
 ## Solve a puzzle in Positron
 
 ```bash
