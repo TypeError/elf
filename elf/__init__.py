@@ -25,16 +25,22 @@ from .client import (
 from .models import (
     DayStatus,
     Leaderboard,
+    Member,
     OutputFormat,
+    StarCompletion,
     SubmissionResult,
+    SubmissionStatus,
     YearStatus,
 )
 
 __all__ = [
     "DayStatus",
     "Leaderboard",
+    "Member",
     "OutputFormat",
+    "StarCompletion",
     "SubmissionResult",
+    "SubmissionStatus",
     "YearStatus",
     "get_private_leaderboard",
     "get_puzzle_input",
