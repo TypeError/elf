@@ -118,10 +118,11 @@ def get_private_leaderboard(
     url: str | None = None,
 ) -> Leaderboard | str | Table:
     """
-    Retrieve a private leaderboard for a given year.
+    Retrieve a private leaderboard using a session or its read-only view key.
 
-    Use a session cookie with access to the board or the board’s read-only
-    view key. The default output is a structured leaderboard model.
+    Pass the year and board ID, or provide an official HTML or JSON share URL.
+    A URL or explicit view key works without a session cookie. The default
+    output is a structured leaderboard model.
 
     Parameters
     ----------
@@ -153,16 +154,32 @@ def get_private_leaderboard(
     ------
     MissingSessionTokenError
         If no session token is available and no view key is provided.
+    TypeError
+        If neither a URL nor both a year and board ID are supplied.
     LeaderboardFetchError
         If fetching, decoding, validating, or reading the cache fails.
     ValueError
-        If the year predates Advent of Code, the board ID is nonpositive,
-        or the output format is unsupported.
+        If the URL is invalid, URL and explicit keys conflict, the year
+        predates Advent of Code, the board ID is nonpositive, the view key
+        is invalid, or the output format is unsupported.
 
     Notes
     -----
     Responses are cached for 15 minutes per event, board, and credential.
     A view key authorizes the request on its own and determines the cache scope.
+    Session cookies and view keys are not included in cached paths or output.
+
+    Examples
+    --------
+    Fetch a board using its read-only share URL.
+
+    >>> board = get_private_leaderboard(
+    ...     url="https://adventofcode.com/2025/leaderboard/private/view/123456?view_key=KEY"
+    ... )  # doctest: +SKIP
+
+    Fetch a board using a separate key.
+
+    >>> board = get_private_leaderboard(2025, 123456, view_key="KEY")  # doctest: +SKIP
     """
     return get_leaderboard(year, session, board_id, view_key, fmt, url=url)
 
