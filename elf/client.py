@@ -109,11 +109,13 @@ def submit_puzzle_answer(
 
 
 def get_private_leaderboard(
-    year: int,
-    board_id: int,
+    year: int | str | None = None,
+    board_id: int | None = None,
     session: str | None = None,
     view_key: str | None = None,
     fmt: OutputFormat = OutputFormat.MODEL,
+    *,
+    url: str | None = None,
 ) -> Leaderboard | str | Table:
     """
     Retrieve a private leaderboard for a given year.
@@ -124,7 +126,7 @@ def get_private_leaderboard(
     Parameters
     ----------
     year
-        The event year.
+        The event year, or a full leaderboard URL as the sole positional argument.
     board_id
         The numeric ID of the private leaderboard.
     session
@@ -135,8 +137,11 @@ def get_private_leaderboard(
         token is unused.
     fmt
         ``MODEL`` returns a Leaderboard, ``TABLE`` returns a Rich table,
-        ``JSON`` preserves the Advent of Code payload, and ``CSV`` produces
+        ``JSON`` preserves upstream fields with credentials redacted, and ``CSV`` produces
         one summary row per member.
+    url
+        An official HTML or JSON private leaderboard URL. Pass it in place of
+        ``year`` and ``board_id``. A ``view_key`` in the URL authorizes this board.
 
     Returns
     -------
@@ -159,13 +164,7 @@ def get_private_leaderboard(
     Responses are cached for 15 minutes per event, board, and credential.
     A view key authorizes the request on its own and determines the cache scope.
     """
-    if year < 2015:
-        raise ValueError(f"Invalid year {year!r}. Advent of Code started in 2015.")
-
-    if board_id <= 0:
-        raise ValueError("Board ID must be a positive integer.")
-
-    return get_leaderboard(year, session, board_id, view_key, fmt)
+    return get_leaderboard(year, session, board_id, view_key, fmt, url=url)
 
 
 def get_user_status(

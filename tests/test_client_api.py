@@ -63,7 +63,8 @@ def test_puzzle_apis_use_environment_session(monkeypatch, tmp_path):
 def test_get_private_leaderboard_forwards_credentials(monkeypatch):
     calls = []
 
-    def fake_get_leaderboard(year, session, board_id, view_key, fmt):
+    def fake_get_leaderboard(year, session, board_id, view_key, fmt, *, url):
+        assert url is None
         calls.append((year, session, board_id, view_key, fmt))
         return "leaderboard-data"
 

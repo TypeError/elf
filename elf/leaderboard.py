@@ -1,11 +1,13 @@
 import csv
 import json
+import re
 import time
 import warnings
 from datetime import UTC, datetime, timedelta
 from io import StringIO
 from pathlib import Path
 from typing import Any
+from urllib.parse import unquote_plus
 
 import httpx
 from pydantic import ValidationError
@@ -21,17 +23,40 @@ from .cache import (
 )
 from .exceptions import LeaderboardFetchError
 from .models import Leaderboard, Member, OutputFormat
-from .utils import handle_http_errors, resolve_session
+from .utils import handle_http_errors, resolve_session, validate_view_key
 
 LEADERBOARD_CACHE_TTL = timedelta(minutes=15)
+_CREDENTIAL_IN_TEXT = re.compile(r"(?<=[?&]view_key=)[^&#\s]+|(?<=\bsession=)[^;\s]+")
+
+
+def _parse_leaderboard_url(url: str) -> tuple[int, int, str | None]:
+    """Extract only the components of an official HTML or JSON share link."""
+    match = re.fullmatch(
+        r"(?ai:https://adventofcode\.com)(?::443)?/([0-9]{4})/leaderboard/private/view/"
+        r"([0-9]+)(?:\.json)?(?:\?view_key=([^&#\s]+))?",
+        url,
+    )
+    if not match:
+        raise ValueError("Expected an HTTPS Advent of Code private leaderboard URL.")
+    year, board_id, key = match.groups()
+    if key is not None:
+        if re.search(r"%(?![0-9a-fA-F]{2})", key):
+            raise ValueError("Invalid encoding in leaderboard URL.")
+        try:
+            key = unquote_plus(key, errors="strict")
+        except UnicodeDecodeError:
+            raise ValueError("Invalid encoding in leaderboard URL.") from None
+    return int(year), int(board_id), key
 
 
 def get_leaderboard(
-    year: int,
-    session: str | None,
-    board_id: int,
-    view_key: str | None,
+    year: int | str | None = None,
+    session: str | None = None,
+    board_id: int | None = None,
+    view_key: str | None = None,
     fmt: OutputFormat = OutputFormat.MODEL,
+    *,
+    url: str | None = None,
 ) -> Leaderboard | str | Table:
     """
     Fetch a private leaderboard for a specific year.
@@ -41,8 +66,23 @@ def get_leaderboard(
         session: Your Advent of Code session token (optional if view_key is supplied).
         board_id: The ID of the private leaderboard.
         view_key: The view key for the private leaderboard, if required.
+        url: An HTML or JSON leaderboard URL supplied in place of year and board_id.
     """
 
+    if isinstance(year, str):
+        if url is not None:
+            raise ValueError("Supply a single leaderboard URL.")
+        url, year = year, None
+    if url is not None:
+        if year is not None or board_id is not None:
+            raise ValueError("Supply either a leaderboard URL or a year and board ID.")
+        year, board_id, url_key = _parse_leaderboard_url(url)
+        if url_key is not None:
+            if view_key is not None and view_key != url_key:
+                raise ValueError("The URL and explicit view keys disagree.")
+            view_key = url_key
+    if year is None or board_id is None:
+        raise TypeError("Supply a year and board ID or a leaderboard URL.")
     if year < 2015:
         raise ValueError(f"Invalid year {year!r}. Advent of Code started in 2015.")
 
@@ -50,7 +90,9 @@ def get_leaderboard(
         raise ValueError("Board ID must be a positive integer.")
 
     # Authorize the request with the same credential used to scope its cache.
-    session_token = None if view_key else resolve_session(session)
+    if view_key is not None:
+        validate_view_key(view_key)
+    session_token = None if view_key is not None else resolve_session(session)
 
     cache_file = get_cache_leaderboard_file(
         year,
@@ -116,15 +158,20 @@ def _fetch_leaderboard_payload(
     try:
         with AOCClient(session_token=session_token) as client:
             response = client.fetch_leaderboard(year, board_id, view_key)
-    except httpx.TimeoutException as exc:
+    except httpx.TimeoutException:
         raise LeaderboardFetchError(
             "Timed out while fetching leaderboard. Try again or check your network."
-        ) from exc
-    except httpx.RequestError:
+        ) from None
+    except (httpx.RequestError, httpx.InvalidURL):
         raise LeaderboardFetchError(
             "Network error while fetching the private leaderboard."
         ) from None
 
+    if response.status_code in (401, 403):
+        credential = "view key" if view_key is not None else "session cookie"
+        raise LeaderboardFetchError(
+            f"Leaderboard access denied (HTTP {response.status_code}). Check the {credential}."
+        )
     handle_http_errors(
         response,
         exc_cls=LeaderboardFetchError,
@@ -132,23 +179,20 @@ def _fetch_leaderboard_payload(
         bad_request_message=(
             "Bad request (HTTP 400). Your session token or view key may be invalid."
         ),
-        server_error_message=(
-            "Server error from Advent of Code (HTTP {status_code}). "
-            "Your session token may be invalid."
-        ),
+        server_error_message="Server error from Advent of Code (HTTP {status_code}).",
         unexpected_status_message="Unexpected HTTP error: {status_code}.",
     )
 
     try:
         payload = response.json()
-    except ValueError as exc:
+    except ValueError:
         raise LeaderboardFetchError(
             "Failed to decode leaderboard JSON. Your session/view key may be invalid."
-        ) from exc
+        ) from None
 
     if not isinstance(payload, dict):
         raise LeaderboardFetchError("Unexpected leaderboard schema from Advent of Code.")
-    return payload, _validate_leaderboard(payload)
+    return _prepare_leaderboard(payload)
 
 
 def _read_fresh_cache(cache_file: Path) -> tuple[dict[str, Any], Leaderboard] | None:
@@ -168,7 +212,7 @@ def _read_fresh_cache(cache_file: Path) -> tuple[dict[str, Any], Leaderboard] | 
         payload = json.loads(cache_file.read_text(encoding="utf-8"))
         if not isinstance(payload, dict):
             raise ValueError("Leaderboard cache must contain a JSON object.")
-        return payload, _validate_leaderboard(payload)
+        return _prepare_leaderboard(payload)
     except (OSError, ValueError, ValidationError, LeaderboardFetchError) as exc:
         raise LeaderboardFetchError(
             "The fresh leaderboard cache is unreadable or malformed. "
@@ -177,11 +221,26 @@ def _read_fresh_cache(cache_file: Path) -> tuple[dict[str, Any], Leaderboard] | 
         ) from exc
 
 
-def _validate_leaderboard(payload: dict[str, Any]) -> Leaderboard:
+def _redact_share_data(value: Any) -> Any:
+    """Mask credential fields and links, including those in extra JSON metadata."""
+    if isinstance(value, dict):
+        for key, item in value.items():
+            value[key] = (
+                "[redacted]" if key in ("session", "view_key") else _redact_share_data(item)
+            )
+    elif isinstance(value, list):
+        return [_redact_share_data(item) for item in value]
+    elif isinstance(value, str):
+        return _CREDENTIAL_IN_TEXT.sub("[redacted]", value)
+    return value
+
+
+def _prepare_leaderboard(payload: dict[str, Any]) -> tuple[dict[str, Any], Leaderboard]:
+    _redact_share_data(payload)
     try:
-        return Leaderboard.model_validate(payload)
-    except ValidationError as exc:
-        raise LeaderboardFetchError("Unexpected leaderboard schema from Advent of Code.") from exc
+        return payload, Leaderboard.model_validate(payload)
+    except ValidationError:
+        raise LeaderboardFetchError("Unexpected leaderboard schema from Advent of Code.") from None
 
 
 def _first_star_timestamp(member: Member) -> int | None:

@@ -127,6 +127,12 @@ def get_unlock_status(year: int, day: int) -> UnlockStatus:
     )
 
 
+def validate_view_key(key: str) -> None:
+    """Reject blank keys and whitespace without echoing the credential."""
+    if not key or not key.isprintable() or any(char.isspace() for char in key):
+        raise ValueError("Invalid leaderboard view key.")
+
+
 def resolve_session(session: str | None, env_var: str = "AOC_SESSION") -> str:
     """Resolve a session token from an explicit arg or environment variable."""
     token = (session or os.getenv(env_var) or "").strip()

@@ -25,6 +25,7 @@ app = typer.Typer(
     help="Advent of Code CLI",
     no_args_is_help=True,
     rich_markup_mode="rich",
+    pretty_exceptions_show_locals=False,
 )
 
 console = Console()
@@ -139,7 +140,7 @@ def handle_cli_errors(func):
     def wrapper(*args, **kwargs):
         try:
             return func(*args, **kwargs)
-        except typer.Exit:
+        except (typer.Exit, typer.BadParameter):
             raise
         except KeyboardInterrupt as exc:
             raise typer.Exit(code=130) from exc
@@ -242,24 +243,43 @@ def answer_cmd(
 @app.command("leaderboard")
 @handle_cli_errors
 def leaderboard_cmd(
-    year: RequiredYearArg,
-    board_id: Annotated[int, typer.Argument(help="Private leaderboard ID")],
+    year: Annotated[
+        str | None, typer.Argument(metavar="YEAR|URL", help="Event year or leaderboard URL")
+    ] = None,
+    board_id: Annotated[str | None, typer.Argument(help="Private leaderboard ID")] = None,
     view_key: Annotated[
         str | None,
-        typer.Option(help="View key for the private leaderboard, if required"),
+        typer.Option(help="Read-only key for this board. Takes precedence over the session."),
     ] = None,
     session: SessionOpt = None,
     output_format: LeaderboardFormatOpt = OutputFormat.TABLE,
+    url: Annotated[
+        str | None,
+        typer.Option(help="Official HTML or JSON leaderboard URL, including a view key if shared."),
+    ] = None,
 ) -> None:
     """
-    Show or export a private leaderboard using a session cookie or view key.
+    Show or export a private leaderboard. Supply YEAR BOARD_ID, a URL, or --url URL.
     """
+    target: int | str | None = year
+    try:
+        board = int(board_id) if board_id is not None else None
+        if year is not None and "://" not in year:
+            target = int(year)
+    except ValueError:
+        # Typer's default integer error echoes the argument, which could be a share link.
+        raise typer.BadParameter("Expected numeric YEAR BOARD_ID or a leaderboard URL.") from None
+    if isinstance(target, int) and target < 2015:
+        raise typer.BadParameter("The event year must be at least 2015.")
+    if url is None and not isinstance(target, str) and (target is None or board is None):
+        raise typer.BadParameter("Supply YEAR BOARD_ID or a leaderboard URL.")
     leaderboard_data = get_leaderboard(
-        year=year,
+        year=target,
         session=session,
-        board_id=board_id,
+        board_id=board,
         view_key=view_key,
         fmt=output_format,
+        url=url,
     )
 
     _print_formatted_output(leaderboard_data, output_format)

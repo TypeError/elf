@@ -62,7 +62,7 @@ def test_answer_cmd_exit_codes(monkeypatch):
 def test_leaderboard_cmd_forwards_options(monkeypatch):
     captured = {}
 
-    def fake_get_leaderboard(year, session, board_id, view_key, fmt):
+    def fake_get_leaderboard(year, session, board_id, view_key, fmt, *, url):
         captured.update(
             {
                 "year": year,
